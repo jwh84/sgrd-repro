@@ -1,0 +1,10 @@
+custody_bound	rc=0	wall=22.1s
+executable	rc=0	wall=54.6s
+executable_without_third_holder	rc=0	wall=15.9s
+executable_two_episodes	rc=0	wall=28.2s
+token_one_time	rc=0	wall=18.6s
+threshold_authorisation	rc=0	wall=83.4s
+accept_pair_in_cfg	rc=0	wall=11.3s
+ke_secrecy	rc=0	wall=19.9s
+ke_secrecy_without_ak_condition	rc=0	wall=15.3s
+ke_leaks_if_two_holders_corrupt	rc=0	wall=10.9s

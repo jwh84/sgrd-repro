@@ -1,0 +1,12 @@
+executable	rc=0	wall=137.5s
+executable_only_t_holders	rc=0	wall=55.1s
+executable_two_episodes	rc=0	wall=511.7s
+token_one_time	rc=0	wall=87.9s
+custody_bound	rc=0	wall=54.8s
+threshold_authorisation	rc=137	wall=1225.8s
+accept_set_in_cfg	rc=0	wall=78.9s
+ke_secrecy	rc=0	wall=152.6s
+ke_secret_with_t_minus_1_corrupt	rc=0	wall=985.6s
+t_minus_1_corrupt_with_accept_possible	rc=0	wall=104.2s
+ke_secrecy_without_ak_condition	rc=137	wall=1230.0s
+ke_leaks_if_t_holders_corrupt	rc=0	wall=57.5s

@@ -1,0 +1,11 @@
+maude tool: 'maude'
+ checking version: 3.5.1. OK.
+ checking installation: OK.
+[Theory SGRD_Restore_2of4] Theory loaded
+[Theory SGRD_Restore_2of4] Theory translated
+[Theory SGRD_Restore_2of4] Theory closed
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done
+# wall-clock: 1200.051715923 s, exit code 137 (137 = killed at the 1200 s limit)

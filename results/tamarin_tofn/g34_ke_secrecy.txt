@@ -1,0 +1,5353 @@
+maude tool: 'maude'
+ checking version: 3.5.1. OK.
+ checking installation: OK.
+[Theory SGRD_Restore_3of4] Theory loaded
+[Theory SGRD_Restore_3of4] Theory translated
+[Theory SGRD_Restore_3of4] Theory closed
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done
+theory SGRD_Restore_3of4
+
+begin
+
+// Function signature and definition of the equational theory E
+
+functions: adec/2, aenc/2, fst/1, h/1, pair/2, pk/1, sign/2, snd/1,
+           true/0, verify/3
+equations:
+    adec(aenc(x.1, pk(x.2)), x.2) = x.1,
+    fst(<x.1, x.2>) = x.1,
+    snd(<x.1, x.2>) = x.2,
+    verify(sign(x.1, x.2), x.1, pk(x.2)) = true
+
+rule (modulo E) Holder_Init:
+   [ Fr( ~sk ) ]
+  --[ HolderInit( $H ) ]->
+   [ !LtkH( $H, ~sk ), !PkH( $H, pk(~sk) ), Out( pk(~sk) ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Issuer_Init:
+   [ Fr( ~sk ) ]
+  --[ IssuerInit( $I ) ]->
+   [ !LtkI( $I, ~sk ), !PkI( $I, pk(~sk) ), Out( pk(~sk) ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Register:
+   [
+   Fr( ~ak ), Fr( ~p12 ), Fr( ~p13 ), Fr( ~p14 ), Fr( ~p23 ), Fr( ~p24 ),
+   Fr( ~p34 ), Fr( ~ep1 ), Fr( ~ep2 ), !PkH( $H1, pk1 ), !PkH( $H2, pk2 ),
+   !PkH( $H3, pk3 ), !PkH( $H4, pk4 ), !PkI( $I, pkI )
+   ]
+  --[
+  KeyOf( $S, $H1, $H2, $H3, $H4, <~p12, ~p13, ~p14, ~p23, ~p24, ~p34> ),
+  Neq( $H1, $H2 ), Neq( $H1, $H3 ), Neq( $H1, $H4 ), Neq( $H2, $H3 ),
+  Neq( $H2, $H4 ), Neq( $H3, $H4 ), Once( $S )
+  ]->
+   [
+   !AK( $S, ~ak ), !PkAK( $S, pk(~ak) ), Out( pk(~ak) ),
+   !Share( $H1, $S, $I, <~p23, ~p24, ~p34> ),
+   !Share( $H2, $S, $I, <~p13, ~p14, ~p34> ),
+   !Share( $H3, $S, $I, <~p12, ~p14, ~p24> ),
+   !Share( $H4, $S, $I, <~p12, ~p13, ~p23> ),
+   !Cfg( $S, $H1, $H2, $H3, $H4, $I ), Ep1( $S, ~ep1, ~ep2 ),
+   Out( <~ep1, ~ep2> )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Corrupt_Holder:
+   [ !LtkH( $H, sk ), !Share( $H, S, I, p ) ]
+  --[ CorruptH( $H ) ]->
+   [ Out( <sk, p> ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Corrupt_Issuer:
+   [ !LtkI( $I, sk ) ] --[ CorruptI( $I ) ]-> [ Out( sk ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Corrupt_AK:
+   [ !AK( $S, ak ) ] --[ CorruptAK( $S ) ]-> [ Out( ak ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Platform_Request_1:
+   [
+   Ep1( S, ep, nxt ), !AK( S, ak ), Fr( ~n ), Fr( ~e ), Fr( ~hsafe ),
+   Fr( ~hatt )
+   ]
+  --[ Request( S, ep, ~n, pk(~e) ) ]->
+   [
+   Waiting1( S, ep, nxt, ~n, ~e, ~hsafe, ~hatt ),
+   Out( <<'req', S, ep, ~n, ~hsafe, ~hatt, pk(~e)>, 
+         sign(<'req', S, ep, ~n, ~hsafe, ~hatt, pk(~e)>, ak)>
+   )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Platform_Request_2:
+   [
+   Ep2( S, ep ), !AK( S, ak ), Fr( ~n ), Fr( ~e ), Fr( ~hsafe ), Fr( ~hatt )
+   ]
+  --[ Request( S, ep, ~n, pk(~e) ) ]->
+   [
+   Waiting2( S, ep, ~n, ~e, ~hsafe, ~hatt ),
+   Out( <<'req', S, ep, ~n, ~hsafe, ~hatt, pk(~e)>, 
+         sign(<'req', S, ep, ~n, ~hsafe, ~hatt, pk(~e)>, ak)>
+   )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Issuer_Custody:
+   [ !LtkI( I, skI ), In( <S, ep, n> ) ]
+  --[ CustodyRegained( I, S, ep, n ) ]->
+   [ Out( sign(<'cust', S, ep, n>, skI) ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Holder_Release:
+   [
+   !LtkH( H, skH ), !Share( H, S, I, p ), !PkAK( S, pkak ), !PkI( I, pkI ),
+   In( <<'req', S, ep, n, hs, ha, pke>, rsig, cust> )
+   ]
+  --[
+  Eq( verify(rsig, <'req', S, ep, n, hs, ha, pke>, pkak), true ),
+  Eq( verify(cust, <'cust', S, ep, n>, pkI), true ),
+  HolderSigned( H, S, ep, n, hs, ha, pke )
+  ]->
+   [
+   Out( <sign(<'tok', S, ep, n, hs, ha, h(cust), pke>, skH), 
+         aenc(<'share', S, ep, n, p>, pke)>
+   )
+   ]
+
+  /*
+  rule (modulo AC) Holder_Release:
+     [
+     !LtkH( H, skH ), !Share( H, S, I, p ), !PkAK( S, pkak ), !PkI( I, pkI ),
+     In( <<'req', S, ep, n, hs, ha, pke>, rsig, cust> )
+     ]
+    --[
+    Eq( z, true ), Eq( z.1, true ), HolderSigned( H, S, ep, n, hs, ha, pke )
+    ]->
+     [
+     Out( <sign(<'tok', S, ep, n, hs, ha, h(cust), pke>, skH), 
+           aenc(<'share', S, ep, n, p>, pke)>
+     )
+     ]
+    variants (modulo AC)
+    1. S     = S.31
+       cust  = cust.32
+       ep    = ep.33
+       ha    = ha.34
+       hs    = hs.35
+       n     = n.36
+       pkI   = pkI.38
+       pkak  = pkak.39
+       pke   = pke.40
+       rsig  = rsig.41
+       z     = verify(rsig.41, <'req', S.31, ep.33, n.36, hs.35, ha.34, pke.40>,
+                      pkak.39)
+       z.1   = verify(cust.32, <'cust', S.31, ep.33, n.36>, pkI.38)
+    
+    2. S     = S.58
+       cust  = sign(<'cust', S.58, ep.60, n.63>, x.112)
+       ep    = ep.60
+       ha    = ha.61
+       hs    = hs.62
+       n     = n.63
+       pkI   = pk(x.112)
+       pkak  = pkak.66
+       pke   = pke.67
+       rsig  = rsig.68
+       z     = verify(rsig.68, <'req', S.58, ep.60, n.63, hs.62, ha.61, pke.67>,
+                      pkak.66)
+       z.1   = true
+    
+    3. S     = S.62
+       cust  = sign(<'cust', S.62, ep.64, n.67>, x.116)
+       ep    = ep.64
+       ha    = ha.65
+       hs    = hs.66
+       n     = n.67
+       pkI   = pk(x.116)
+       pkak  = pk(x.120)
+       pke   = pke.71
+       rsig  = sign(<'req', S.62, ep.64, n.67, hs.66, ha.65, pke.71>, x.120)
+       z     = true
+       z.1   = true
+    
+    4. S     = S.63
+       cust  = cust.64
+       ep    = ep.65
+       ha    = ha.66
+       hs    = hs.67
+       n     = n.68
+       pkI   = pkI.70
+       pkak  = pk(x.122)
+       pke   = pke.72
+       rsig  = sign(<'req', S.63, ep.65, n.68, hs.67, ha.66, pke.72>, x.122)
+       z     = true
+       z.1   = verify(cust.64, <'cust', S.63, ep.65, n.68>, pkI.70)
+  */
+
+rule (modulo E) Platform_Accept_1_123:
+   [
+   Waiting1( S, ep, nxt, n, e, hs, ha ), !Cfg( S, H1, H2, H3, H4, I ),
+   !PkH( H1, pk1 ), !PkH( H2, pk2 ), !PkH( H3, pk3 ), !PkI( I, pkI ),
+   In( <cust, sig1, sig2, sig3> )
+   ]
+  --[
+  Eq( verify(cust, <'cust', S, ep, n>, pkI), true ),
+  Eq( verify(sig1, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk1), true ),
+  Eq( verify(sig2, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk2), true ),
+  Eq( verify(sig3, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk3), true ),
+  Accept( S, ep, n ), AcceptBy( S, H1, H2, H3, I, ep, n, hs, ha, pk(e) )
+  ]->
+   [ Ep2( S, nxt ) ]
+
+  /*
+  rule (modulo AC) Platform_Accept_1_123:
+     [
+     Waiting1( S, ep, nxt, n, e, hs, ha ), !Cfg( S, H1, H2, H3, H4, I ),
+     !PkH( H1, pk1 ), !PkH( H2, pk2 ), !PkH( H3, pk3 ), !PkI( I, pkI ),
+     In( <cust, sig1, sig2, sig3> )
+     ]
+    --[
+    Eq( z, true ), Eq( z.1, true ), Eq( z.2, true ), Eq( z.3, true ),
+    Accept( S, ep, n ), AcceptBy( S, H1, H2, H3, I, ep, n, hs, ha, pk(e) )
+    ]->
+     [ Ep2( S, nxt ) ]
+    variants (modulo AC)
+     1. S     = S.25
+        cust  = cust.25
+        e     = e.25
+        ep    = ep.25
+        ha    = ha.25
+        hs    = hs.25
+        n     = n.25
+        pk1   = pk1.25
+        pk2   = pk2.25
+        pk3   = pk3.25
+        pkI   = pkI.25
+        sig1  = sig1.25
+        sig2  = sig2.25
+        sig3  = sig3.25
+        z     = verify(cust.25, <'cust', S.25, ep.25, n.25>, pkI.25)
+        z.1   = verify(sig1.25,
+                       <'tok', S.25, ep.25, n.25, hs.25, ha.25, h(cust.25), pk(e.25)>, pk1.25)
+        z.2   = verify(sig2.25,
+                       <'tok', S.25, ep.25, n.25, hs.25, ha.25, h(cust.25), pk(e.25)>, pk2.25)
+        z.3   = verify(sig3.25,
+                       <'tok', S.25, ep.25, n.25, hs.25, ha.25, h(cust.25), pk(e.25)>, pk3.25)
+    
+     2. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk1.35
+        pk2   = pk(x.34)
+        pk3   = pk3.35
+        pkI   = pkI.35
+        sig1  = sig1.35
+        sig2  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.34)
+        sig3  = sig3.35
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.35)
+        z.1   = verify(sig1.35,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk1.35)
+        z.2   = true
+        z.3   = verify(sig3.35,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk3.35)
+    
+     3. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk1.36
+        pk2   = pk2.36
+        pk3   = pk(x.35)
+        pkI   = pkI.36
+        sig1  = sig1.36
+        sig2  = sig2.36
+        sig3  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.35)
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.36)
+        z.1   = verify(sig1.36,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk1.36)
+        z.2   = verify(sig2.36,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk2.36)
+        z.3   = true
+    
+     4. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk1.36
+        pk2   = pk(x.34)
+        pk3   = pk(x.35)
+        pkI   = pkI.36
+        sig1  = sig1.36
+        sig2  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.34)
+        sig3  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.35)
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.36)
+        z.1   = verify(sig1.36,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk1.36)
+        z.2   = true
+        z.3   = true
+    
+     5. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk(x.33)
+        pk2   = pk2.34
+        pk3   = pk3.34
+        pkI   = pkI.34
+        sig1  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.33)
+        sig2  = sig2.34
+        sig3  = sig3.34
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.34)
+        z.1   = true
+        z.2   = verify(sig2.34,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk2.34)
+        z.3   = verify(sig3.34,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk3.34)
+    
+     6. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk(x.33)
+        pk2   = pk2.36
+        pk3   = pk(x.35)
+        pkI   = pkI.36
+        sig1  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.33)
+        sig2  = sig2.36
+        sig3  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.35)
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.36)
+        z.1   = true
+        z.2   = verify(sig2.36,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk2.36)
+        z.3   = true
+    
+     7. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk(x.33)
+        pk2   = pk(x.34)
+        pk3   = pk3.35
+        pkI   = pkI.35
+        sig1  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.33)
+        sig2  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.34)
+        sig3  = sig3.35
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.35)
+        z.1   = true
+        z.2   = true
+        z.3   = verify(sig3.35,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk3.35)
+    
+     8. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk(x.33)
+        pk2   = pk(x.34)
+        pk3   = pk(x.35)
+        pkI   = pkI.36
+        sig1  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.33)
+        sig2  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.34)
+        sig3  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.35)
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.36)
+        z.1   = true
+        z.2   = true
+        z.3   = true
+    
+     9. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = e.29
+        ep    = x.26
+        ha    = ha.29
+        hs    = hs.29
+        n     = x.27
+        pk1   = pk1.29
+        pk2   = pk2.29
+        pk3   = pk3.29
+        pkI   = pk(x.28)
+        sig1  = sig1.29
+        sig2  = sig2.29
+        sig3  = sig3.29
+        z     = true
+        z.1   = verify(sig1.29,
+                       <'tok', x.25, x.26, x.27, hs.29, ha.29, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(e.29)>,
+                       pk1.29)
+        z.2   = verify(sig2.29,
+                       <'tok', x.25, x.26, x.27, hs.29, ha.29, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(e.29)>,
+                       pk2.29)
+        z.3   = verify(sig3.29,
+                       <'tok', x.25, x.26, x.27, hs.29, ha.29, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(e.29)>,
+                       pk3.29)
+    
+    10. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk1.35
+        pk2   = pk(x.34)
+        pk3   = pk3.35
+        pkI   = pk(x.28)
+        sig1  = sig1.35
+        sig2  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.34)
+        sig3  = sig3.35
+        z     = true
+        z.1   = verify(sig1.35,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk1.35)
+        z.2   = true
+        z.3   = verify(sig3.35,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk3.35)
+    
+    11. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk1.36
+        pk2   = pk2.36
+        pk3   = pk(x.35)
+        pkI   = pk(x.28)
+        sig1  = sig1.36
+        sig2  = sig2.36
+        sig3  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.35)
+        z     = true
+        z.1   = verify(sig1.36,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk1.36)
+        z.2   = verify(sig2.36,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk2.36)
+        z.3   = true
+    
+    12. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk1.36
+        pk2   = pk(x.34)
+        pk3   = pk(x.35)
+        pkI   = pk(x.28)
+        sig1  = sig1.36
+        sig2  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.34)
+        sig3  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.35)
+        z     = true
+        z.1   = verify(sig1.36,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk1.36)
+        z.2   = true
+        z.3   = true
+    
+    13. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk(x.33)
+        pk2   = pk2.34
+        pk3   = pk3.34
+        pkI   = pk(x.28)
+        sig1  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.33)
+        sig2  = sig2.34
+        sig3  = sig3.34
+        z     = true
+        z.1   = true
+        z.2   = verify(sig2.34,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk2.34)
+        z.3   = verify(sig3.34,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk3.34)
+    
+    14. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk(x.33)
+        pk2   = pk2.36
+        pk3   = pk(x.35)
+        pkI   = pk(x.28)
+        sig1  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.33)
+        sig2  = sig2.36
+        sig3  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.35)
+        z     = true
+        z.1   = true
+        z.2   = verify(sig2.36,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk2.36)
+        z.3   = true
+    
+    15. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk(x.33)
+        pk2   = pk(x.34)
+        pk3   = pk3.35
+        pkI   = pk(x.28)
+        sig1  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.33)
+        sig2  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.34)
+        sig3  = sig3.35
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = verify(sig3.35,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk3.35)
+    
+    16. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk(x.33)
+        pk2   = pk(x.34)
+        pk3   = pk(x.35)
+        pkI   = pk(x.28)
+        sig1  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.33)
+        sig2  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.34)
+        sig3  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.35)
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = true
+  */
+
+rule (modulo E) Platform_Accept_1_124:
+   [
+   Waiting1( S, ep, nxt, n, e, hs, ha ), !Cfg( S, H1, H2, H3, H4, I ),
+   !PkH( H1, pk1 ), !PkH( H2, pk2 ), !PkH( H4, pk3 ), !PkI( I, pkI ),
+   In( <cust, sig1, sig2, sig3> )
+   ]
+  --[
+  Eq( verify(cust, <'cust', S, ep, n>, pkI), true ),
+  Eq( verify(sig1, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk1), true ),
+  Eq( verify(sig2, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk2), true ),
+  Eq( verify(sig3, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk3), true ),
+  Accept( S, ep, n ), AcceptBy( S, H1, H2, H4, I, ep, n, hs, ha, pk(e) )
+  ]->
+   [ Ep2( S, nxt ) ]
+
+  /*
+  rule (modulo AC) Platform_Accept_1_124:
+     [
+     Waiting1( S, ep, nxt, n, e, hs, ha ), !Cfg( S, H1, H2, H3, H4, I ),
+     !PkH( H1, pk1 ), !PkH( H2, pk2 ), !PkH( H4, pk3 ), !PkI( I, pkI ),
+     In( <cust, sig1, sig2, sig3> )
+     ]
+    --[
+    Eq( z, true ), Eq( z.1, true ), Eq( z.2, true ), Eq( z.3, true ),
+    Accept( S, ep, n ), AcceptBy( S, H1, H2, H4, I, ep, n, hs, ha, pk(e) )
+    ]->
+     [ Ep2( S, nxt ) ]
+    variants (modulo AC)
+     1. S     = S.25
+        cust  = cust.25
+        e     = e.25
+        ep    = ep.25
+        ha    = ha.25
+        hs    = hs.25
+        n     = n.25
+        pk1   = pk1.25
+        pk2   = pk2.25
+        pk3   = pk3.25
+        pkI   = pkI.25
+        sig1  = sig1.25
+        sig2  = sig2.25
+        sig3  = sig3.25
+        z     = verify(cust.25, <'cust', S.25, ep.25, n.25>, pkI.25)
+        z.1   = verify(sig1.25,
+                       <'tok', S.25, ep.25, n.25, hs.25, ha.25, h(cust.25), pk(e.25)>, pk1.25)
+        z.2   = verify(sig2.25,
+                       <'tok', S.25, ep.25, n.25, hs.25, ha.25, h(cust.25), pk(e.25)>, pk2.25)
+        z.3   = verify(sig3.25,
+                       <'tok', S.25, ep.25, n.25, hs.25, ha.25, h(cust.25), pk(e.25)>, pk3.25)
+    
+     2. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk1.35
+        pk2   = pk(x.34)
+        pk3   = pk3.35
+        pkI   = pkI.35
+        sig1  = sig1.35
+        sig2  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.34)
+        sig3  = sig3.35
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.35)
+        z.1   = verify(sig1.35,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk1.35)
+        z.2   = true
+        z.3   = verify(sig3.35,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk3.35)
+    
+     3. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk1.36
+        pk2   = pk2.36
+        pk3   = pk(x.35)
+        pkI   = pkI.36
+        sig1  = sig1.36
+        sig2  = sig2.36
+        sig3  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.35)
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.36)
+        z.1   = verify(sig1.36,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk1.36)
+        z.2   = verify(sig2.36,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk2.36)
+        z.3   = true
+    
+     4. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk1.36
+        pk2   = pk(x.34)
+        pk3   = pk(x.35)
+        pkI   = pkI.36
+        sig1  = sig1.36
+        sig2  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.34)
+        sig3  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.35)
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.36)
+        z.1   = verify(sig1.36,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk1.36)
+        z.2   = true
+        z.3   = true
+    
+     5. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk(x.33)
+        pk2   = pk2.34
+        pk3   = pk3.34
+        pkI   = pkI.34
+        sig1  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.33)
+        sig2  = sig2.34
+        sig3  = sig3.34
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.34)
+        z.1   = true
+        z.2   = verify(sig2.34,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk2.34)
+        z.3   = verify(sig3.34,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk3.34)
+    
+     6. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk(x.33)
+        pk2   = pk2.36
+        pk3   = pk(x.35)
+        pkI   = pkI.36
+        sig1  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.33)
+        sig2  = sig2.36
+        sig3  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.35)
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.36)
+        z.1   = true
+        z.2   = verify(sig2.36,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk2.36)
+        z.3   = true
+    
+     7. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk(x.33)
+        pk2   = pk(x.34)
+        pk3   = pk3.35
+        pkI   = pkI.35
+        sig1  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.33)
+        sig2  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.34)
+        sig3  = sig3.35
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.35)
+        z.1   = true
+        z.2   = true
+        z.3   = verify(sig3.35,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk3.35)
+    
+     8. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk(x.33)
+        pk2   = pk(x.34)
+        pk3   = pk(x.35)
+        pkI   = pkI.36
+        sig1  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.33)
+        sig2  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.34)
+        sig3  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.35)
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.36)
+        z.1   = true
+        z.2   = true
+        z.3   = true
+    
+     9. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = e.29
+        ep    = x.26
+        ha    = ha.29
+        hs    = hs.29
+        n     = x.27
+        pk1   = pk1.29
+        pk2   = pk2.29
+        pk3   = pk3.29
+        pkI   = pk(x.28)
+        sig1  = sig1.29
+        sig2  = sig2.29
+        sig3  = sig3.29
+        z     = true
+        z.1   = verify(sig1.29,
+                       <'tok', x.25, x.26, x.27, hs.29, ha.29, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(e.29)>,
+                       pk1.29)
+        z.2   = verify(sig2.29,
+                       <'tok', x.25, x.26, x.27, hs.29, ha.29, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(e.29)>,
+                       pk2.29)
+        z.3   = verify(sig3.29,
+                       <'tok', x.25, x.26, x.27, hs.29, ha.29, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(e.29)>,
+                       pk3.29)
+    
+    10. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk1.35
+        pk2   = pk(x.34)
+        pk3   = pk3.35
+        pkI   = pk(x.28)
+        sig1  = sig1.35
+        sig2  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.34)
+        sig3  = sig3.35
+        z     = true
+        z.1   = verify(sig1.35,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk1.35)
+        z.2   = true
+        z.3   = verify(sig3.35,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk3.35)
+    
+    11. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk1.36
+        pk2   = pk2.36
+        pk3   = pk(x.35)
+        pkI   = pk(x.28)
+        sig1  = sig1.36
+        sig2  = sig2.36
+        sig3  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.35)
+        z     = true
+        z.1   = verify(sig1.36,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk1.36)
+        z.2   = verify(sig2.36,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk2.36)
+        z.3   = true
+    
+    12. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk1.36
+        pk2   = pk(x.34)
+        pk3   = pk(x.35)
+        pkI   = pk(x.28)
+        sig1  = sig1.36
+        sig2  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.34)
+        sig3  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.35)
+        z     = true
+        z.1   = verify(sig1.36,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk1.36)
+        z.2   = true
+        z.3   = true
+    
+    13. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk(x.33)
+        pk2   = pk2.34
+        pk3   = pk3.34
+        pkI   = pk(x.28)
+        sig1  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.33)
+        sig2  = sig2.34
+        sig3  = sig3.34
+        z     = true
+        z.1   = true
+        z.2   = verify(sig2.34,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk2.34)
+        z.3   = verify(sig3.34,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk3.34)
+    
+    14. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk(x.33)
+        pk2   = pk2.36
+        pk3   = pk(x.35)
+        pkI   = pk(x.28)
+        sig1  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.33)
+        sig2  = sig2.36
+        sig3  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.35)
+        z     = true
+        z.1   = true
+        z.2   = verify(sig2.36,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk2.36)
+        z.3   = true
+    
+    15. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk(x.33)
+        pk2   = pk(x.34)
+        pk3   = pk3.35
+        pkI   = pk(x.28)
+        sig1  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.33)
+        sig2  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.34)
+        sig3  = sig3.35
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = verify(sig3.35,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk3.35)
+    
+    16. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk(x.33)
+        pk2   = pk(x.34)
+        pk3   = pk(x.35)
+        pkI   = pk(x.28)
+        sig1  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.33)
+        sig2  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.34)
+        sig3  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.35)
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = true
+  */
+
+rule (modulo E) Platform_Accept_1_134:
+   [
+   Waiting1( S, ep, nxt, n, e, hs, ha ), !Cfg( S, H1, H2, H3, H4, I ),
+   !PkH( H1, pk1 ), !PkH( H3, pk2 ), !PkH( H4, pk3 ), !PkI( I, pkI ),
+   In( <cust, sig1, sig2, sig3> )
+   ]
+  --[
+  Eq( verify(cust, <'cust', S, ep, n>, pkI), true ),
+  Eq( verify(sig1, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk1), true ),
+  Eq( verify(sig2, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk2), true ),
+  Eq( verify(sig3, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk3), true ),
+  Accept( S, ep, n ), AcceptBy( S, H1, H3, H4, I, ep, n, hs, ha, pk(e) )
+  ]->
+   [ Ep2( S, nxt ) ]
+
+  /*
+  rule (modulo AC) Platform_Accept_1_134:
+     [
+     Waiting1( S, ep, nxt, n, e, hs, ha ), !Cfg( S, H1, H2, H3, H4, I ),
+     !PkH( H1, pk1 ), !PkH( H3, pk2 ), !PkH( H4, pk3 ), !PkI( I, pkI ),
+     In( <cust, sig1, sig2, sig3> )
+     ]
+    --[
+    Eq( z, true ), Eq( z.1, true ), Eq( z.2, true ), Eq( z.3, true ),
+    Accept( S, ep, n ), AcceptBy( S, H1, H3, H4, I, ep, n, hs, ha, pk(e) )
+    ]->
+     [ Ep2( S, nxt ) ]
+    variants (modulo AC)
+     1. S     = S.25
+        cust  = cust.25
+        e     = e.25
+        ep    = ep.25
+        ha    = ha.25
+        hs    = hs.25
+        n     = n.25
+        pk1   = pk1.25
+        pk2   = pk2.25
+        pk3   = pk3.25
+        pkI   = pkI.25
+        sig1  = sig1.25
+        sig2  = sig2.25
+        sig3  = sig3.25
+        z     = verify(cust.25, <'cust', S.25, ep.25, n.25>, pkI.25)
+        z.1   = verify(sig1.25,
+                       <'tok', S.25, ep.25, n.25, hs.25, ha.25, h(cust.25), pk(e.25)>, pk1.25)
+        z.2   = verify(sig2.25,
+                       <'tok', S.25, ep.25, n.25, hs.25, ha.25, h(cust.25), pk(e.25)>, pk2.25)
+        z.3   = verify(sig3.25,
+                       <'tok', S.25, ep.25, n.25, hs.25, ha.25, h(cust.25), pk(e.25)>, pk3.25)
+    
+     2. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk1.35
+        pk2   = pk(x.34)
+        pk3   = pk3.35
+        pkI   = pkI.35
+        sig1  = sig1.35
+        sig2  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.34)
+        sig3  = sig3.35
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.35)
+        z.1   = verify(sig1.35,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk1.35)
+        z.2   = true
+        z.3   = verify(sig3.35,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk3.35)
+    
+     3. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk1.36
+        pk2   = pk2.36
+        pk3   = pk(x.35)
+        pkI   = pkI.36
+        sig1  = sig1.36
+        sig2  = sig2.36
+        sig3  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.35)
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.36)
+        z.1   = verify(sig1.36,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk1.36)
+        z.2   = verify(sig2.36,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk2.36)
+        z.3   = true
+    
+     4. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk1.36
+        pk2   = pk(x.34)
+        pk3   = pk(x.35)
+        pkI   = pkI.36
+        sig1  = sig1.36
+        sig2  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.34)
+        sig3  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.35)
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.36)
+        z.1   = verify(sig1.36,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk1.36)
+        z.2   = true
+        z.3   = true
+    
+     5. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk(x.33)
+        pk2   = pk2.34
+        pk3   = pk3.34
+        pkI   = pkI.34
+        sig1  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.33)
+        sig2  = sig2.34
+        sig3  = sig3.34
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.34)
+        z.1   = true
+        z.2   = verify(sig2.34,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk2.34)
+        z.3   = verify(sig3.34,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk3.34)
+    
+     6. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk(x.33)
+        pk2   = pk2.36
+        pk3   = pk(x.35)
+        pkI   = pkI.36
+        sig1  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.33)
+        sig2  = sig2.36
+        sig3  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.35)
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.36)
+        z.1   = true
+        z.2   = verify(sig2.36,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk2.36)
+        z.3   = true
+    
+     7. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk(x.33)
+        pk2   = pk(x.34)
+        pk3   = pk3.35
+        pkI   = pkI.35
+        sig1  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.33)
+        sig2  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.34)
+        sig3  = sig3.35
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.35)
+        z.1   = true
+        z.2   = true
+        z.3   = verify(sig3.35,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk3.35)
+    
+     8. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk(x.33)
+        pk2   = pk(x.34)
+        pk3   = pk(x.35)
+        pkI   = pkI.36
+        sig1  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.33)
+        sig2  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.34)
+        sig3  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.35)
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.36)
+        z.1   = true
+        z.2   = true
+        z.3   = true
+    
+     9. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = e.29
+        ep    = x.26
+        ha    = ha.29
+        hs    = hs.29
+        n     = x.27
+        pk1   = pk1.29
+        pk2   = pk2.29
+        pk3   = pk3.29
+        pkI   = pk(x.28)
+        sig1  = sig1.29
+        sig2  = sig2.29
+        sig3  = sig3.29
+        z     = true
+        z.1   = verify(sig1.29,
+                       <'tok', x.25, x.26, x.27, hs.29, ha.29, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(e.29)>,
+                       pk1.29)
+        z.2   = verify(sig2.29,
+                       <'tok', x.25, x.26, x.27, hs.29, ha.29, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(e.29)>,
+                       pk2.29)
+        z.3   = verify(sig3.29,
+                       <'tok', x.25, x.26, x.27, hs.29, ha.29, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(e.29)>,
+                       pk3.29)
+    
+    10. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk1.35
+        pk2   = pk(x.34)
+        pk3   = pk3.35
+        pkI   = pk(x.28)
+        sig1  = sig1.35
+        sig2  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.34)
+        sig3  = sig3.35
+        z     = true
+        z.1   = verify(sig1.35,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk1.35)
+        z.2   = true
+        z.3   = verify(sig3.35,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk3.35)
+    
+    11. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk1.36
+        pk2   = pk2.36
+        pk3   = pk(x.35)
+        pkI   = pk(x.28)
+        sig1  = sig1.36
+        sig2  = sig2.36
+        sig3  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.35)
+        z     = true
+        z.1   = verify(sig1.36,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk1.36)
+        z.2   = verify(sig2.36,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk2.36)
+        z.3   = true
+    
+    12. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk1.36
+        pk2   = pk(x.34)
+        pk3   = pk(x.35)
+        pkI   = pk(x.28)
+        sig1  = sig1.36
+        sig2  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.34)
+        sig3  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.35)
+        z     = true
+        z.1   = verify(sig1.36,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk1.36)
+        z.2   = true
+        z.3   = true
+    
+    13. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk(x.33)
+        pk2   = pk2.34
+        pk3   = pk3.34
+        pkI   = pk(x.28)
+        sig1  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.33)
+        sig2  = sig2.34
+        sig3  = sig3.34
+        z     = true
+        z.1   = true
+        z.2   = verify(sig2.34,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk2.34)
+        z.3   = verify(sig3.34,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk3.34)
+    
+    14. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk(x.33)
+        pk2   = pk2.36
+        pk3   = pk(x.35)
+        pkI   = pk(x.28)
+        sig1  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.33)
+        sig2  = sig2.36
+        sig3  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.35)
+        z     = true
+        z.1   = true
+        z.2   = verify(sig2.36,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk2.36)
+        z.3   = true
+    
+    15. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk(x.33)
+        pk2   = pk(x.34)
+        pk3   = pk3.35
+        pkI   = pk(x.28)
+        sig1  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.33)
+        sig2  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.34)
+        sig3  = sig3.35
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = verify(sig3.35,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk3.35)
+    
+    16. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk(x.33)
+        pk2   = pk(x.34)
+        pk3   = pk(x.35)
+        pkI   = pk(x.28)
+        sig1  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.33)
+        sig2  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.34)
+        sig3  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.35)
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = true
+  */
+
+rule (modulo E) Platform_Accept_1_234:
+   [
+   Waiting1( S, ep, nxt, n, e, hs, ha ), !Cfg( S, H1, H2, H3, H4, I ),
+   !PkH( H2, pk1 ), !PkH( H3, pk2 ), !PkH( H4, pk3 ), !PkI( I, pkI ),
+   In( <cust, sig1, sig2, sig3> )
+   ]
+  --[
+  Eq( verify(cust, <'cust', S, ep, n>, pkI), true ),
+  Eq( verify(sig1, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk1), true ),
+  Eq( verify(sig2, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk2), true ),
+  Eq( verify(sig3, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk3), true ),
+  Accept( S, ep, n ), AcceptBy( S, H2, H3, H4, I, ep, n, hs, ha, pk(e) )
+  ]->
+   [ Ep2( S, nxt ) ]
+
+  /*
+  rule (modulo AC) Platform_Accept_1_234:
+     [
+     Waiting1( S, ep, nxt, n, e, hs, ha ), !Cfg( S, H1, H2, H3, H4, I ),
+     !PkH( H2, pk1 ), !PkH( H3, pk2 ), !PkH( H4, pk3 ), !PkI( I, pkI ),
+     In( <cust, sig1, sig2, sig3> )
+     ]
+    --[
+    Eq( z, true ), Eq( z.1, true ), Eq( z.2, true ), Eq( z.3, true ),
+    Accept( S, ep, n ), AcceptBy( S, H2, H3, H4, I, ep, n, hs, ha, pk(e) )
+    ]->
+     [ Ep2( S, nxt ) ]
+    variants (modulo AC)
+     1. S     = S.25
+        cust  = cust.25
+        e     = e.25
+        ep    = ep.25
+        ha    = ha.25
+        hs    = hs.25
+        n     = n.25
+        pk1   = pk1.25
+        pk2   = pk2.25
+        pk3   = pk3.25
+        pkI   = pkI.25
+        sig1  = sig1.25
+        sig2  = sig2.25
+        sig3  = sig3.25
+        z     = verify(cust.25, <'cust', S.25, ep.25, n.25>, pkI.25)
+        z.1   = verify(sig1.25,
+                       <'tok', S.25, ep.25, n.25, hs.25, ha.25, h(cust.25), pk(e.25)>, pk1.25)
+        z.2   = verify(sig2.25,
+                       <'tok', S.25, ep.25, n.25, hs.25, ha.25, h(cust.25), pk(e.25)>, pk2.25)
+        z.3   = verify(sig3.25,
+                       <'tok', S.25, ep.25, n.25, hs.25, ha.25, h(cust.25), pk(e.25)>, pk3.25)
+    
+     2. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk1.35
+        pk2   = pk(x.34)
+        pk3   = pk3.35
+        pkI   = pkI.35
+        sig1  = sig1.35
+        sig2  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.34)
+        sig3  = sig3.35
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.35)
+        z.1   = verify(sig1.35,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk1.35)
+        z.2   = true
+        z.3   = verify(sig3.35,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk3.35)
+    
+     3. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk1.36
+        pk2   = pk2.36
+        pk3   = pk(x.35)
+        pkI   = pkI.36
+        sig1  = sig1.36
+        sig2  = sig2.36
+        sig3  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.35)
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.36)
+        z.1   = verify(sig1.36,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk1.36)
+        z.2   = verify(sig2.36,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk2.36)
+        z.3   = true
+    
+     4. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk1.36
+        pk2   = pk(x.34)
+        pk3   = pk(x.35)
+        pkI   = pkI.36
+        sig1  = sig1.36
+        sig2  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.34)
+        sig3  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.35)
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.36)
+        z.1   = verify(sig1.36,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk1.36)
+        z.2   = true
+        z.3   = true
+    
+     5. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk(x.33)
+        pk2   = pk2.34
+        pk3   = pk3.34
+        pkI   = pkI.34
+        sig1  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.33)
+        sig2  = sig2.34
+        sig3  = sig3.34
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.34)
+        z.1   = true
+        z.2   = verify(sig2.34,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk2.34)
+        z.3   = verify(sig3.34,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk3.34)
+    
+     6. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk(x.33)
+        pk2   = pk2.36
+        pk3   = pk(x.35)
+        pkI   = pkI.36
+        sig1  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.33)
+        sig2  = sig2.36
+        sig3  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.35)
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.36)
+        z.1   = true
+        z.2   = verify(sig2.36,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk2.36)
+        z.3   = true
+    
+     7. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk(x.33)
+        pk2   = pk(x.34)
+        pk3   = pk3.35
+        pkI   = pkI.35
+        sig1  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.33)
+        sig2  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.34)
+        sig3  = sig3.35
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.35)
+        z.1   = true
+        z.2   = true
+        z.3   = verify(sig3.35,
+                       <'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>, pk3.35)
+    
+     8. S     = x.25
+        cust  = x.26
+        e     = x.27
+        ep    = x.28
+        ha    = x.29
+        hs    = x.30
+        n     = x.31
+        pk1   = pk(x.33)
+        pk2   = pk(x.34)
+        pk3   = pk(x.35)
+        pkI   = pkI.36
+        sig1  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.33)
+        sig2  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.34)
+        sig3  = sign(<'tok', x.25, x.28, x.31, x.30, x.29, h(x.26), pk(x.27)>,
+                     x.35)
+        z     = verify(x.26, <'cust', x.25, x.28, x.31>, pkI.36)
+        z.1   = true
+        z.2   = true
+        z.3   = true
+    
+     9. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = e.29
+        ep    = x.26
+        ha    = ha.29
+        hs    = hs.29
+        n     = x.27
+        pk1   = pk1.29
+        pk2   = pk2.29
+        pk3   = pk3.29
+        pkI   = pk(x.28)
+        sig1  = sig1.29
+        sig2  = sig2.29
+        sig3  = sig3.29
+        z     = true
+        z.1   = verify(sig1.29,
+                       <'tok', x.25, x.26, x.27, hs.29, ha.29, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(e.29)>,
+                       pk1.29)
+        z.2   = verify(sig2.29,
+                       <'tok', x.25, x.26, x.27, hs.29, ha.29, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(e.29)>,
+                       pk2.29)
+        z.3   = verify(sig3.29,
+                       <'tok', x.25, x.26, x.27, hs.29, ha.29, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(e.29)>,
+                       pk3.29)
+    
+    10. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk1.35
+        pk2   = pk(x.34)
+        pk3   = pk3.35
+        pkI   = pk(x.28)
+        sig1  = sig1.35
+        sig2  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.34)
+        sig3  = sig3.35
+        z     = true
+        z.1   = verify(sig1.35,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk1.35)
+        z.2   = true
+        z.3   = verify(sig3.35,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk3.35)
+    
+    11. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk1.36
+        pk2   = pk2.36
+        pk3   = pk(x.35)
+        pkI   = pk(x.28)
+        sig1  = sig1.36
+        sig2  = sig2.36
+        sig3  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.35)
+        z     = true
+        z.1   = verify(sig1.36,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk1.36)
+        z.2   = verify(sig2.36,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk2.36)
+        z.3   = true
+    
+    12. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk1.36
+        pk2   = pk(x.34)
+        pk3   = pk(x.35)
+        pkI   = pk(x.28)
+        sig1  = sig1.36
+        sig2  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.34)
+        sig3  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.35)
+        z     = true
+        z.1   = verify(sig1.36,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk1.36)
+        z.2   = true
+        z.3   = true
+    
+    13. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk(x.33)
+        pk2   = pk2.34
+        pk3   = pk3.34
+        pkI   = pk(x.28)
+        sig1  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.33)
+        sig2  = sig2.34
+        sig3  = sig3.34
+        z     = true
+        z.1   = true
+        z.2   = verify(sig2.34,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk2.34)
+        z.3   = verify(sig3.34,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk3.34)
+    
+    14. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk(x.33)
+        pk2   = pk2.36
+        pk3   = pk(x.35)
+        pkI   = pk(x.28)
+        sig1  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.33)
+        sig2  = sig2.36
+        sig3  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.35)
+        z     = true
+        z.1   = true
+        z.2   = verify(sig2.36,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk2.36)
+        z.3   = true
+    
+    15. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk(x.33)
+        pk2   = pk(x.34)
+        pk3   = pk3.35
+        pkI   = pk(x.28)
+        sig1  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.33)
+        sig2  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.34)
+        sig3  = sig3.35
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = verify(sig3.35,
+                       <'tok', x.25, x.26, x.27, x.31, x.30, 
+                        h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                       pk3.35)
+    
+    16. S     = x.25
+        cust  = sign(<'cust', x.25, x.26, x.27>, x.28)
+        e     = x.29
+        ep    = x.26
+        ha    = x.30
+        hs    = x.31
+        n     = x.27
+        pk1   = pk(x.33)
+        pk2   = pk(x.34)
+        pk3   = pk(x.35)
+        pkI   = pk(x.28)
+        sig1  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.33)
+        sig2  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.34)
+        sig3  = sign(<'tok', x.25, x.26, x.27, x.31, x.30, 
+                      h(sign(<'cust', x.25, x.26, x.27>, x.28)), pk(x.29)>,
+                     x.35)
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = true
+  */
+
+rule (modulo E) Platform_Accept_2_123:
+   [
+   Waiting2( S, ep, n, e, hs, ha ), !Cfg( S, H1, H2, H3, H4, I ),
+   !PkH( H1, pk1 ), !PkH( H2, pk2 ), !PkH( H3, pk3 ), !PkI( I, pkI ),
+   In( <cust, sig1, sig2, sig3> )
+   ]
+  --[
+  Eq( verify(cust, <'cust', S, ep, n>, pkI), true ),
+  Eq( verify(sig1, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk1), true ),
+  Eq( verify(sig2, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk2), true ),
+  Eq( verify(sig3, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk3), true ),
+  Accept( S, ep, n ), AcceptBy( S, H1, H2, H3, I, ep, n, hs, ha, pk(e) )
+  ]->
+   [ ]
+
+  /*
+  rule (modulo AC) Platform_Accept_2_123:
+     [
+     Waiting2( S, ep, n, e, hs, ha ), !Cfg( S, H1, H2, H3, H4, I ),
+     !PkH( H1, pk1 ), !PkH( H2, pk2 ), !PkH( H3, pk3 ), !PkI( I, pkI ),
+     In( <cust, sig1, sig2, sig3> )
+     ]
+    --[
+    Eq( z, true ), Eq( z.1, true ), Eq( z.2, true ), Eq( z.3, true ),
+    Accept( S, ep, n ), AcceptBy( S, H1, H2, H3, I, ep, n, hs, ha, pk(e) )
+    ]->
+     [ ]
+    variants (modulo AC)
+     1. S     = S.24
+        cust  = cust.24
+        e     = e.24
+        ep    = ep.24
+        ha    = ha.24
+        hs    = hs.24
+        n     = n.24
+        pk1   = pk1.24
+        pk2   = pk2.24
+        pk3   = pk3.24
+        pkI   = pkI.24
+        sig1  = sig1.24
+        sig2  = sig2.24
+        sig3  = sig3.24
+        z     = verify(cust.24, <'cust', S.24, ep.24, n.24>, pkI.24)
+        z.1   = verify(sig1.24,
+                       <'tok', S.24, ep.24, n.24, hs.24, ha.24, h(cust.24), pk(e.24)>, pk1.24)
+        z.2   = verify(sig2.24,
+                       <'tok', S.24, ep.24, n.24, hs.24, ha.24, h(cust.24), pk(e.24)>, pk2.24)
+        z.3   = verify(sig3.24,
+                       <'tok', S.24, ep.24, n.24, hs.24, ha.24, h(cust.24), pk(e.24)>, pk3.24)
+    
+     2. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk1.33
+        pk2   = pk(x.32)
+        pk3   = pk3.33
+        pkI   = pkI.33
+        sig1  = sig1.33
+        sig2  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.32)
+        sig3  = sig3.33
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.33)
+        z.1   = verify(sig1.33,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk1.33)
+        z.2   = true
+        z.3   = verify(sig3.33,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk3.33)
+    
+     3. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk1.34
+        pk2   = pk2.34
+        pk3   = pk(x.33)
+        pkI   = pkI.34
+        sig1  = sig1.34
+        sig2  = sig2.34
+        sig3  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.33)
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.34)
+        z.1   = verify(sig1.34,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk1.34)
+        z.2   = verify(sig2.34,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk2.34)
+        z.3   = true
+    
+     4. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk1.34
+        pk2   = pk(x.32)
+        pk3   = pk(x.33)
+        pkI   = pkI.34
+        sig1  = sig1.34
+        sig2  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.32)
+        sig3  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.33)
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.34)
+        z.1   = verify(sig1.34,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk1.34)
+        z.2   = true
+        z.3   = true
+    
+     5. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk(x.31)
+        pk2   = pk2.32
+        pk3   = pk3.32
+        pkI   = pkI.32
+        sig1  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.31)
+        sig2  = sig2.32
+        sig3  = sig3.32
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.32)
+        z.1   = true
+        z.2   = verify(sig2.32,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk2.32)
+        z.3   = verify(sig3.32,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk3.32)
+    
+     6. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk(x.31)
+        pk2   = pk2.34
+        pk3   = pk(x.33)
+        pkI   = pkI.34
+        sig1  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.31)
+        sig2  = sig2.34
+        sig3  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.33)
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.34)
+        z.1   = true
+        z.2   = verify(sig2.34,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk2.34)
+        z.3   = true
+    
+     7. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk(x.31)
+        pk2   = pk(x.32)
+        pk3   = pk3.33
+        pkI   = pkI.33
+        sig1  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.31)
+        sig2  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.32)
+        sig3  = sig3.33
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.33)
+        z.1   = true
+        z.2   = true
+        z.3   = verify(sig3.33,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk3.33)
+    
+     8. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk(x.31)
+        pk2   = pk(x.32)
+        pk3   = pk(x.33)
+        pkI   = pkI.34
+        sig1  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.31)
+        sig2  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.32)
+        sig3  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.33)
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.34)
+        z.1   = true
+        z.2   = true
+        z.3   = true
+    
+     9. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = e.28
+        ep    = x.25
+        ha    = ha.28
+        hs    = hs.28
+        n     = x.26
+        pk1   = pk1.28
+        pk2   = pk2.28
+        pk3   = pk3.28
+        pkI   = pk(x.27)
+        sig1  = sig1.28
+        sig2  = sig2.28
+        sig3  = sig3.28
+        z     = true
+        z.1   = verify(sig1.28,
+                       <'tok', x.24, x.25, x.26, hs.28, ha.28, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(e.28)>,
+                       pk1.28)
+        z.2   = verify(sig2.28,
+                       <'tok', x.24, x.25, x.26, hs.28, ha.28, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(e.28)>,
+                       pk2.28)
+        z.3   = verify(sig3.28,
+                       <'tok', x.24, x.25, x.26, hs.28, ha.28, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(e.28)>,
+                       pk3.28)
+    
+    10. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk1.33
+        pk2   = pk(x.32)
+        pk3   = pk3.33
+        pkI   = pk(x.27)
+        sig1  = sig1.33
+        sig2  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.32)
+        sig3  = sig3.33
+        z     = true
+        z.1   = verify(sig1.33,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk1.33)
+        z.2   = true
+        z.3   = verify(sig3.33,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk3.33)
+    
+    11. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk1.34
+        pk2   = pk2.34
+        pk3   = pk(x.33)
+        pkI   = pk(x.27)
+        sig1  = sig1.34
+        sig2  = sig2.34
+        sig3  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.33)
+        z     = true
+        z.1   = verify(sig1.34,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk1.34)
+        z.2   = verify(sig2.34,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk2.34)
+        z.3   = true
+    
+    12. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk1.34
+        pk2   = pk(x.32)
+        pk3   = pk(x.33)
+        pkI   = pk(x.27)
+        sig1  = sig1.34
+        sig2  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.32)
+        sig3  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.33)
+        z     = true
+        z.1   = verify(sig1.34,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk1.34)
+        z.2   = true
+        z.3   = true
+    
+    13. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk(x.31)
+        pk2   = pk2.32
+        pk3   = pk3.32
+        pkI   = pk(x.27)
+        sig1  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.31)
+        sig2  = sig2.32
+        sig3  = sig3.32
+        z     = true
+        z.1   = true
+        z.2   = verify(sig2.32,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk2.32)
+        z.3   = verify(sig3.32,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk3.32)
+    
+    14. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk(x.31)
+        pk2   = pk2.34
+        pk3   = pk(x.33)
+        pkI   = pk(x.27)
+        sig1  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.31)
+        sig2  = sig2.34
+        sig3  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.33)
+        z     = true
+        z.1   = true
+        z.2   = verify(sig2.34,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk2.34)
+        z.3   = true
+    
+    15. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk(x.31)
+        pk2   = pk(x.32)
+        pk3   = pk3.33
+        pkI   = pk(x.27)
+        sig1  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.31)
+        sig2  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.32)
+        sig3  = sig3.33
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = verify(sig3.33,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk3.33)
+    
+    16. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk(x.31)
+        pk2   = pk(x.32)
+        pk3   = pk(x.33)
+        pkI   = pk(x.27)
+        sig1  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.31)
+        sig2  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.32)
+        sig3  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.33)
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = true
+  */
+
+rule (modulo E) Platform_Accept_2_124:
+   [
+   Waiting2( S, ep, n, e, hs, ha ), !Cfg( S, H1, H2, H3, H4, I ),
+   !PkH( H1, pk1 ), !PkH( H2, pk2 ), !PkH( H4, pk3 ), !PkI( I, pkI ),
+   In( <cust, sig1, sig2, sig3> )
+   ]
+  --[
+  Eq( verify(cust, <'cust', S, ep, n>, pkI), true ),
+  Eq( verify(sig1, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk1), true ),
+  Eq( verify(sig2, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk2), true ),
+  Eq( verify(sig3, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk3), true ),
+  Accept( S, ep, n ), AcceptBy( S, H1, H2, H4, I, ep, n, hs, ha, pk(e) )
+  ]->
+   [ ]
+
+  /*
+  rule (modulo AC) Platform_Accept_2_124:
+     [
+     Waiting2( S, ep, n, e, hs, ha ), !Cfg( S, H1, H2, H3, H4, I ),
+     !PkH( H1, pk1 ), !PkH( H2, pk2 ), !PkH( H4, pk3 ), !PkI( I, pkI ),
+     In( <cust, sig1, sig2, sig3> )
+     ]
+    --[
+    Eq( z, true ), Eq( z.1, true ), Eq( z.2, true ), Eq( z.3, true ),
+    Accept( S, ep, n ), AcceptBy( S, H1, H2, H4, I, ep, n, hs, ha, pk(e) )
+    ]->
+     [ ]
+    variants (modulo AC)
+     1. S     = S.24
+        cust  = cust.24
+        e     = e.24
+        ep    = ep.24
+        ha    = ha.24
+        hs    = hs.24
+        n     = n.24
+        pk1   = pk1.24
+        pk2   = pk2.24
+        pk3   = pk3.24
+        pkI   = pkI.24
+        sig1  = sig1.24
+        sig2  = sig2.24
+        sig3  = sig3.24
+        z     = verify(cust.24, <'cust', S.24, ep.24, n.24>, pkI.24)
+        z.1   = verify(sig1.24,
+                       <'tok', S.24, ep.24, n.24, hs.24, ha.24, h(cust.24), pk(e.24)>, pk1.24)
+        z.2   = verify(sig2.24,
+                       <'tok', S.24, ep.24, n.24, hs.24, ha.24, h(cust.24), pk(e.24)>, pk2.24)
+        z.3   = verify(sig3.24,
+                       <'tok', S.24, ep.24, n.24, hs.24, ha.24, h(cust.24), pk(e.24)>, pk3.24)
+    
+     2. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk1.33
+        pk2   = pk(x.32)
+        pk3   = pk3.33
+        pkI   = pkI.33
+        sig1  = sig1.33
+        sig2  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.32)
+        sig3  = sig3.33
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.33)
+        z.1   = verify(sig1.33,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk1.33)
+        z.2   = true
+        z.3   = verify(sig3.33,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk3.33)
+    
+     3. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk1.34
+        pk2   = pk2.34
+        pk3   = pk(x.33)
+        pkI   = pkI.34
+        sig1  = sig1.34
+        sig2  = sig2.34
+        sig3  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.33)
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.34)
+        z.1   = verify(sig1.34,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk1.34)
+        z.2   = verify(sig2.34,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk2.34)
+        z.3   = true
+    
+     4. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk1.34
+        pk2   = pk(x.32)
+        pk3   = pk(x.33)
+        pkI   = pkI.34
+        sig1  = sig1.34
+        sig2  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.32)
+        sig3  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.33)
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.34)
+        z.1   = verify(sig1.34,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk1.34)
+        z.2   = true
+        z.3   = true
+    
+     5. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk(x.31)
+        pk2   = pk2.32
+        pk3   = pk3.32
+        pkI   = pkI.32
+        sig1  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.31)
+        sig2  = sig2.32
+        sig3  = sig3.32
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.32)
+        z.1   = true
+        z.2   = verify(sig2.32,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk2.32)
+        z.3   = verify(sig3.32,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk3.32)
+    
+     6. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk(x.31)
+        pk2   = pk2.34
+        pk3   = pk(x.33)
+        pkI   = pkI.34
+        sig1  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.31)
+        sig2  = sig2.34
+        sig3  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.33)
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.34)
+        z.1   = true
+        z.2   = verify(sig2.34,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk2.34)
+        z.3   = true
+    
+     7. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk(x.31)
+        pk2   = pk(x.32)
+        pk3   = pk3.33
+        pkI   = pkI.33
+        sig1  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.31)
+        sig2  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.32)
+        sig3  = sig3.33
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.33)
+        z.1   = true
+        z.2   = true
+        z.3   = verify(sig3.33,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk3.33)
+    
+     8. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk(x.31)
+        pk2   = pk(x.32)
+        pk3   = pk(x.33)
+        pkI   = pkI.34
+        sig1  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.31)
+        sig2  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.32)
+        sig3  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.33)
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.34)
+        z.1   = true
+        z.2   = true
+        z.3   = true
+    
+     9. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = e.28
+        ep    = x.25
+        ha    = ha.28
+        hs    = hs.28
+        n     = x.26
+        pk1   = pk1.28
+        pk2   = pk2.28
+        pk3   = pk3.28
+        pkI   = pk(x.27)
+        sig1  = sig1.28
+        sig2  = sig2.28
+        sig3  = sig3.28
+        z     = true
+        z.1   = verify(sig1.28,
+                       <'tok', x.24, x.25, x.26, hs.28, ha.28, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(e.28)>,
+                       pk1.28)
+        z.2   = verify(sig2.28,
+                       <'tok', x.24, x.25, x.26, hs.28, ha.28, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(e.28)>,
+                       pk2.28)
+        z.3   = verify(sig3.28,
+                       <'tok', x.24, x.25, x.26, hs.28, ha.28, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(e.28)>,
+                       pk3.28)
+    
+    10. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk1.33
+        pk2   = pk(x.32)
+        pk3   = pk3.33
+        pkI   = pk(x.27)
+        sig1  = sig1.33
+        sig2  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.32)
+        sig3  = sig3.33
+        z     = true
+        z.1   = verify(sig1.33,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk1.33)
+        z.2   = true
+        z.3   = verify(sig3.33,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk3.33)
+    
+    11. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk1.34
+        pk2   = pk2.34
+        pk3   = pk(x.33)
+        pkI   = pk(x.27)
+        sig1  = sig1.34
+        sig2  = sig2.34
+        sig3  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.33)
+        z     = true
+        z.1   = verify(sig1.34,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk1.34)
+        z.2   = verify(sig2.34,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk2.34)
+        z.3   = true
+    
+    12. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk1.34
+        pk2   = pk(x.32)
+        pk3   = pk(x.33)
+        pkI   = pk(x.27)
+        sig1  = sig1.34
+        sig2  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.32)
+        sig3  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.33)
+        z     = true
+        z.1   = verify(sig1.34,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk1.34)
+        z.2   = true
+        z.3   = true
+    
+    13. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk(x.31)
+        pk2   = pk2.32
+        pk3   = pk3.32
+        pkI   = pk(x.27)
+        sig1  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.31)
+        sig2  = sig2.32
+        sig3  = sig3.32
+        z     = true
+        z.1   = true
+        z.2   = verify(sig2.32,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk2.32)
+        z.3   = verify(sig3.32,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk3.32)
+    
+    14. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk(x.31)
+        pk2   = pk2.34
+        pk3   = pk(x.33)
+        pkI   = pk(x.27)
+        sig1  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.31)
+        sig2  = sig2.34
+        sig3  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.33)
+        z     = true
+        z.1   = true
+        z.2   = verify(sig2.34,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk2.34)
+        z.3   = true
+    
+    15. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk(x.31)
+        pk2   = pk(x.32)
+        pk3   = pk3.33
+        pkI   = pk(x.27)
+        sig1  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.31)
+        sig2  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.32)
+        sig3  = sig3.33
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = verify(sig3.33,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk3.33)
+    
+    16. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk(x.31)
+        pk2   = pk(x.32)
+        pk3   = pk(x.33)
+        pkI   = pk(x.27)
+        sig1  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.31)
+        sig2  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.32)
+        sig3  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.33)
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = true
+  */
+
+rule (modulo E) Platform_Accept_2_134:
+   [
+   Waiting2( S, ep, n, e, hs, ha ), !Cfg( S, H1, H2, H3, H4, I ),
+   !PkH( H1, pk1 ), !PkH( H3, pk2 ), !PkH( H4, pk3 ), !PkI( I, pkI ),
+   In( <cust, sig1, sig2, sig3> )
+   ]
+  --[
+  Eq( verify(cust, <'cust', S, ep, n>, pkI), true ),
+  Eq( verify(sig1, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk1), true ),
+  Eq( verify(sig2, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk2), true ),
+  Eq( verify(sig3, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk3), true ),
+  Accept( S, ep, n ), AcceptBy( S, H1, H3, H4, I, ep, n, hs, ha, pk(e) )
+  ]->
+   [ ]
+
+  /*
+  rule (modulo AC) Platform_Accept_2_134:
+     [
+     Waiting2( S, ep, n, e, hs, ha ), !Cfg( S, H1, H2, H3, H4, I ),
+     !PkH( H1, pk1 ), !PkH( H3, pk2 ), !PkH( H4, pk3 ), !PkI( I, pkI ),
+     In( <cust, sig1, sig2, sig3> )
+     ]
+    --[
+    Eq( z, true ), Eq( z.1, true ), Eq( z.2, true ), Eq( z.3, true ),
+    Accept( S, ep, n ), AcceptBy( S, H1, H3, H4, I, ep, n, hs, ha, pk(e) )
+    ]->
+     [ ]
+    variants (modulo AC)
+     1. S     = S.24
+        cust  = cust.24
+        e     = e.24
+        ep    = ep.24
+        ha    = ha.24
+        hs    = hs.24
+        n     = n.24
+        pk1   = pk1.24
+        pk2   = pk2.24
+        pk3   = pk3.24
+        pkI   = pkI.24
+        sig1  = sig1.24
+        sig2  = sig2.24
+        sig3  = sig3.24
+        z     = verify(cust.24, <'cust', S.24, ep.24, n.24>, pkI.24)
+        z.1   = verify(sig1.24,
+                       <'tok', S.24, ep.24, n.24, hs.24, ha.24, h(cust.24), pk(e.24)>, pk1.24)
+        z.2   = verify(sig2.24,
+                       <'tok', S.24, ep.24, n.24, hs.24, ha.24, h(cust.24), pk(e.24)>, pk2.24)
+        z.3   = verify(sig3.24,
+                       <'tok', S.24, ep.24, n.24, hs.24, ha.24, h(cust.24), pk(e.24)>, pk3.24)
+    
+     2. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk1.33
+        pk2   = pk(x.32)
+        pk3   = pk3.33
+        pkI   = pkI.33
+        sig1  = sig1.33
+        sig2  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.32)
+        sig3  = sig3.33
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.33)
+        z.1   = verify(sig1.33,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk1.33)
+        z.2   = true
+        z.3   = verify(sig3.33,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk3.33)
+    
+     3. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk1.34
+        pk2   = pk2.34
+        pk3   = pk(x.33)
+        pkI   = pkI.34
+        sig1  = sig1.34
+        sig2  = sig2.34
+        sig3  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.33)
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.34)
+        z.1   = verify(sig1.34,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk1.34)
+        z.2   = verify(sig2.34,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk2.34)
+        z.3   = true
+    
+     4. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk1.34
+        pk2   = pk(x.32)
+        pk3   = pk(x.33)
+        pkI   = pkI.34
+        sig1  = sig1.34
+        sig2  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.32)
+        sig3  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.33)
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.34)
+        z.1   = verify(sig1.34,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk1.34)
+        z.2   = true
+        z.3   = true
+    
+     5. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk(x.31)
+        pk2   = pk2.32
+        pk3   = pk3.32
+        pkI   = pkI.32
+        sig1  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.31)
+        sig2  = sig2.32
+        sig3  = sig3.32
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.32)
+        z.1   = true
+        z.2   = verify(sig2.32,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk2.32)
+        z.3   = verify(sig3.32,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk3.32)
+    
+     6. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk(x.31)
+        pk2   = pk2.34
+        pk3   = pk(x.33)
+        pkI   = pkI.34
+        sig1  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.31)
+        sig2  = sig2.34
+        sig3  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.33)
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.34)
+        z.1   = true
+        z.2   = verify(sig2.34,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk2.34)
+        z.3   = true
+    
+     7. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk(x.31)
+        pk2   = pk(x.32)
+        pk3   = pk3.33
+        pkI   = pkI.33
+        sig1  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.31)
+        sig2  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.32)
+        sig3  = sig3.33
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.33)
+        z.1   = true
+        z.2   = true
+        z.3   = verify(sig3.33,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk3.33)
+    
+     8. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk(x.31)
+        pk2   = pk(x.32)
+        pk3   = pk(x.33)
+        pkI   = pkI.34
+        sig1  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.31)
+        sig2  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.32)
+        sig3  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.33)
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.34)
+        z.1   = true
+        z.2   = true
+        z.3   = true
+    
+     9. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = e.28
+        ep    = x.25
+        ha    = ha.28
+        hs    = hs.28
+        n     = x.26
+        pk1   = pk1.28
+        pk2   = pk2.28
+        pk3   = pk3.28
+        pkI   = pk(x.27)
+        sig1  = sig1.28
+        sig2  = sig2.28
+        sig3  = sig3.28
+        z     = true
+        z.1   = verify(sig1.28,
+                       <'tok', x.24, x.25, x.26, hs.28, ha.28, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(e.28)>,
+                       pk1.28)
+        z.2   = verify(sig2.28,
+                       <'tok', x.24, x.25, x.26, hs.28, ha.28, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(e.28)>,
+                       pk2.28)
+        z.3   = verify(sig3.28,
+                       <'tok', x.24, x.25, x.26, hs.28, ha.28, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(e.28)>,
+                       pk3.28)
+    
+    10. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk1.33
+        pk2   = pk(x.32)
+        pk3   = pk3.33
+        pkI   = pk(x.27)
+        sig1  = sig1.33
+        sig2  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.32)
+        sig3  = sig3.33
+        z     = true
+        z.1   = verify(sig1.33,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk1.33)
+        z.2   = true
+        z.3   = verify(sig3.33,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk3.33)
+    
+    11. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk1.34
+        pk2   = pk2.34
+        pk3   = pk(x.33)
+        pkI   = pk(x.27)
+        sig1  = sig1.34
+        sig2  = sig2.34
+        sig3  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.33)
+        z     = true
+        z.1   = verify(sig1.34,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk1.34)
+        z.2   = verify(sig2.34,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk2.34)
+        z.3   = true
+    
+    12. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk1.34
+        pk2   = pk(x.32)
+        pk3   = pk(x.33)
+        pkI   = pk(x.27)
+        sig1  = sig1.34
+        sig2  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.32)
+        sig3  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.33)
+        z     = true
+        z.1   = verify(sig1.34,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk1.34)
+        z.2   = true
+        z.3   = true
+    
+    13. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk(x.31)
+        pk2   = pk2.32
+        pk3   = pk3.32
+        pkI   = pk(x.27)
+        sig1  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.31)
+        sig2  = sig2.32
+        sig3  = sig3.32
+        z     = true
+        z.1   = true
+        z.2   = verify(sig2.32,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk2.32)
+        z.3   = verify(sig3.32,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk3.32)
+    
+    14. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk(x.31)
+        pk2   = pk2.34
+        pk3   = pk(x.33)
+        pkI   = pk(x.27)
+        sig1  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.31)
+        sig2  = sig2.34
+        sig3  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.33)
+        z     = true
+        z.1   = true
+        z.2   = verify(sig2.34,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk2.34)
+        z.3   = true
+    
+    15. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk(x.31)
+        pk2   = pk(x.32)
+        pk3   = pk3.33
+        pkI   = pk(x.27)
+        sig1  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.31)
+        sig2  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.32)
+        sig3  = sig3.33
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = verify(sig3.33,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk3.33)
+    
+    16. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk(x.31)
+        pk2   = pk(x.32)
+        pk3   = pk(x.33)
+        pkI   = pk(x.27)
+        sig1  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.31)
+        sig2  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.32)
+        sig3  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.33)
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = true
+  */
+
+rule (modulo E) Platform_Accept_2_234:
+   [
+   Waiting2( S, ep, n, e, hs, ha ), !Cfg( S, H1, H2, H3, H4, I ),
+   !PkH( H2, pk1 ), !PkH( H3, pk2 ), !PkH( H4, pk3 ), !PkI( I, pkI ),
+   In( <cust, sig1, sig2, sig3> )
+   ]
+  --[
+  Eq( verify(cust, <'cust', S, ep, n>, pkI), true ),
+  Eq( verify(sig1, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk1), true ),
+  Eq( verify(sig2, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk2), true ),
+  Eq( verify(sig3, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk3), true ),
+  Accept( S, ep, n ), AcceptBy( S, H2, H3, H4, I, ep, n, hs, ha, pk(e) )
+  ]->
+   [ ]
+
+  /*
+  rule (modulo AC) Platform_Accept_2_234:
+     [
+     Waiting2( S, ep, n, e, hs, ha ), !Cfg( S, H1, H2, H3, H4, I ),
+     !PkH( H2, pk1 ), !PkH( H3, pk2 ), !PkH( H4, pk3 ), !PkI( I, pkI ),
+     In( <cust, sig1, sig2, sig3> )
+     ]
+    --[
+    Eq( z, true ), Eq( z.1, true ), Eq( z.2, true ), Eq( z.3, true ),
+    Accept( S, ep, n ), AcceptBy( S, H2, H3, H4, I, ep, n, hs, ha, pk(e) )
+    ]->
+     [ ]
+    variants (modulo AC)
+     1. S     = S.24
+        cust  = cust.24
+        e     = e.24
+        ep    = ep.24
+        ha    = ha.24
+        hs    = hs.24
+        n     = n.24
+        pk1   = pk1.24
+        pk2   = pk2.24
+        pk3   = pk3.24
+        pkI   = pkI.24
+        sig1  = sig1.24
+        sig2  = sig2.24
+        sig3  = sig3.24
+        z     = verify(cust.24, <'cust', S.24, ep.24, n.24>, pkI.24)
+        z.1   = verify(sig1.24,
+                       <'tok', S.24, ep.24, n.24, hs.24, ha.24, h(cust.24), pk(e.24)>, pk1.24)
+        z.2   = verify(sig2.24,
+                       <'tok', S.24, ep.24, n.24, hs.24, ha.24, h(cust.24), pk(e.24)>, pk2.24)
+        z.3   = verify(sig3.24,
+                       <'tok', S.24, ep.24, n.24, hs.24, ha.24, h(cust.24), pk(e.24)>, pk3.24)
+    
+     2. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk1.33
+        pk2   = pk(x.32)
+        pk3   = pk3.33
+        pkI   = pkI.33
+        sig1  = sig1.33
+        sig2  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.32)
+        sig3  = sig3.33
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.33)
+        z.1   = verify(sig1.33,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk1.33)
+        z.2   = true
+        z.3   = verify(sig3.33,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk3.33)
+    
+     3. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk1.34
+        pk2   = pk2.34
+        pk3   = pk(x.33)
+        pkI   = pkI.34
+        sig1  = sig1.34
+        sig2  = sig2.34
+        sig3  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.33)
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.34)
+        z.1   = verify(sig1.34,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk1.34)
+        z.2   = verify(sig2.34,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk2.34)
+        z.3   = true
+    
+     4. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk1.34
+        pk2   = pk(x.32)
+        pk3   = pk(x.33)
+        pkI   = pkI.34
+        sig1  = sig1.34
+        sig2  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.32)
+        sig3  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.33)
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.34)
+        z.1   = verify(sig1.34,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk1.34)
+        z.2   = true
+        z.3   = true
+    
+     5. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk(x.31)
+        pk2   = pk2.32
+        pk3   = pk3.32
+        pkI   = pkI.32
+        sig1  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.31)
+        sig2  = sig2.32
+        sig3  = sig3.32
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.32)
+        z.1   = true
+        z.2   = verify(sig2.32,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk2.32)
+        z.3   = verify(sig3.32,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk3.32)
+    
+     6. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk(x.31)
+        pk2   = pk2.34
+        pk3   = pk(x.33)
+        pkI   = pkI.34
+        sig1  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.31)
+        sig2  = sig2.34
+        sig3  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.33)
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.34)
+        z.1   = true
+        z.2   = verify(sig2.34,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk2.34)
+        z.3   = true
+    
+     7. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk(x.31)
+        pk2   = pk(x.32)
+        pk3   = pk3.33
+        pkI   = pkI.33
+        sig1  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.31)
+        sig2  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.32)
+        sig3  = sig3.33
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.33)
+        z.1   = true
+        z.2   = true
+        z.3   = verify(sig3.33,
+                       <'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>, pk3.33)
+    
+     8. S     = x.24
+        cust  = x.25
+        e     = x.26
+        ep    = x.27
+        ha    = x.28
+        hs    = x.29
+        n     = x.30
+        pk1   = pk(x.31)
+        pk2   = pk(x.32)
+        pk3   = pk(x.33)
+        pkI   = pkI.34
+        sig1  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.31)
+        sig2  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.32)
+        sig3  = sign(<'tok', x.24, x.27, x.30, x.29, x.28, h(x.25), pk(x.26)>,
+                     x.33)
+        z     = verify(x.25, <'cust', x.24, x.27, x.30>, pkI.34)
+        z.1   = true
+        z.2   = true
+        z.3   = true
+    
+     9. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = e.28
+        ep    = x.25
+        ha    = ha.28
+        hs    = hs.28
+        n     = x.26
+        pk1   = pk1.28
+        pk2   = pk2.28
+        pk3   = pk3.28
+        pkI   = pk(x.27)
+        sig1  = sig1.28
+        sig2  = sig2.28
+        sig3  = sig3.28
+        z     = true
+        z.1   = verify(sig1.28,
+                       <'tok', x.24, x.25, x.26, hs.28, ha.28, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(e.28)>,
+                       pk1.28)
+        z.2   = verify(sig2.28,
+                       <'tok', x.24, x.25, x.26, hs.28, ha.28, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(e.28)>,
+                       pk2.28)
+        z.3   = verify(sig3.28,
+                       <'tok', x.24, x.25, x.26, hs.28, ha.28, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(e.28)>,
+                       pk3.28)
+    
+    10. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk1.33
+        pk2   = pk(x.32)
+        pk3   = pk3.33
+        pkI   = pk(x.27)
+        sig1  = sig1.33
+        sig2  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.32)
+        sig3  = sig3.33
+        z     = true
+        z.1   = verify(sig1.33,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk1.33)
+        z.2   = true
+        z.3   = verify(sig3.33,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk3.33)
+    
+    11. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk1.34
+        pk2   = pk2.34
+        pk3   = pk(x.33)
+        pkI   = pk(x.27)
+        sig1  = sig1.34
+        sig2  = sig2.34
+        sig3  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.33)
+        z     = true
+        z.1   = verify(sig1.34,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk1.34)
+        z.2   = verify(sig2.34,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk2.34)
+        z.3   = true
+    
+    12. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk1.34
+        pk2   = pk(x.32)
+        pk3   = pk(x.33)
+        pkI   = pk(x.27)
+        sig1  = sig1.34
+        sig2  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.32)
+        sig3  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.33)
+        z     = true
+        z.1   = verify(sig1.34,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk1.34)
+        z.2   = true
+        z.3   = true
+    
+    13. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk(x.31)
+        pk2   = pk2.32
+        pk3   = pk3.32
+        pkI   = pk(x.27)
+        sig1  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.31)
+        sig2  = sig2.32
+        sig3  = sig3.32
+        z     = true
+        z.1   = true
+        z.2   = verify(sig2.32,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk2.32)
+        z.3   = verify(sig3.32,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk3.32)
+    
+    14. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk(x.31)
+        pk2   = pk2.34
+        pk3   = pk(x.33)
+        pkI   = pk(x.27)
+        sig1  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.31)
+        sig2  = sig2.34
+        sig3  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.33)
+        z     = true
+        z.1   = true
+        z.2   = verify(sig2.34,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk2.34)
+        z.3   = true
+    
+    15. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk(x.31)
+        pk2   = pk(x.32)
+        pk3   = pk3.33
+        pkI   = pk(x.27)
+        sig1  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.31)
+        sig2  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.32)
+        sig3  = sig3.33
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = verify(sig3.33,
+                       <'tok', x.24, x.25, x.26, x.30, x.29, 
+                        h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                       pk3.33)
+    
+    16. S     = x.24
+        cust  = sign(<'cust', x.24, x.25, x.26>, x.27)
+        e     = x.28
+        ep    = x.25
+        ha    = x.29
+        hs    = x.30
+        n     = x.26
+        pk1   = pk(x.31)
+        pk2   = pk(x.32)
+        pk3   = pk(x.33)
+        pkI   = pk(x.27)
+        sig1  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.31)
+        sig2  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.32)
+        sig3  = sign(<'tok', x.24, x.25, x.26, x.30, x.29, 
+                      h(sign(<'cust', x.24, x.25, x.26>, x.27)), pk(x.28)>,
+                     x.33)
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = true
+  */
+
+restriction Eq:
+  "∀ x y #i. (Eq( x, y ) @ #i) ⇒ (x = y)"
+  // safety formula
+
+  /*
+  expanded formula:
+  "∀ x y #i. (Eq( x, y ) @ #i) ⇒ (x = y)"
+  */
+
+restriction Neq:
+  "∀ x y #i. (Neq( x, y ) @ #i) ⇒ (¬(x = y))"
+  // safety formula
+
+  /*
+  expanded formula:
+  "∀ x y #i. (Neq( x, y ) @ #i) ⇒ (¬(x = y))"
+  */
+
+restriction Once:
+  "∀ S #i #j. ((Once( S ) @ #i) ∧ (Once( S ) @ #j)) ⇒ (#i = #j)"
+  // safety formula
+
+  /*
+  expanded formula:
+  "∀ S #i #j. ((Once( S ) @ #i) ∧ (Once( S ) @ #j)) ⇒ (#i = #j)"
+  */
+
+restriction OneHolderKey:
+  "∀ H #i #j.
+    ((HolderInit( H ) @ #i) ∧ (HolderInit( H ) @ #j)) ⇒ (#i = #j)"
+  // safety formula
+
+  /*
+  expanded formula:
+  "∀ H #i #j.
+    ((HolderInit( H ) @ #i) ∧ (HolderInit( H ) @ #j)) ⇒ (#i = #j)"
+  */
+
+restriction OneIssuerKey:
+  "∀ I #i #j.
+    ((IssuerInit( I ) @ #i) ∧ (IssuerInit( I ) @ #j)) ⇒ (#i = #j)"
+  // safety formula
+
+  /*
+  expanded formula:
+  "∀ I #i #j.
+    ((IssuerInit( I ) @ #i) ∧ (IssuerInit( I ) @ #j)) ⇒ (#i = #j)"
+  */
+
+lemma executable:
+  exists-trace
+  "∃ S ep n #i.
+    (((Accept( S, ep, n ) @ #i) ∧ (¬(∃ H #r. CorruptH( H ) @ #r))) ∧
+     (¬(∃ I #r. CorruptI( I ) @ #r))) ∧
+    (¬(∃ S2 #r. CorruptAK( S2 ) @ #r))"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ S ep n #i.
+  (Accept( S, ep, n ) @ #i)
+ ∧
+  (∀ H #r. (CorruptH( H ) @ #r) ⇒ ⊥) ∧
+  (∀ I #r. (CorruptI( I ) @ #r) ⇒ ⊥) ∧
+  (∀ S2 #r. (CorruptAK( S2 ) @ #r) ⇒ ⊥)"
+*/
+by sorry
+
+lemma executable_only_t_holders:
+  exists-trace
+  "∃ S H1 H2 H3 H4 I k ep n hs ha pe #r #i.
+    (((((KeyOf( S, H1, H2, H3, H4, k ) @ #r) ∧
+        (AcceptBy( S, H1, H2, H3, I, ep, n, hs, ha, pe ) @ #i)) ∧
+       (¬(∃ S2 ep2 n2 hs2 ha2 pe2 #j.
+           HolderSigned( H4, S2, ep2, n2, hs2, ha2, pe2 ) @ #j))) ∧
+      (¬(∃ H #c. CorruptH( H ) @ #c))) ∧
+     (¬(∃ I2 #c. CorruptI( I2 ) @ #c))) ∧
+    (¬(∃ S2 #c. CorruptAK( S2 ) @ #c))"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ S H1 H2 H3 H4 I k ep n hs ha pe #r #i.
+  (KeyOf( S, H1, H2, H3, H4, k ) @ #r) ∧
+  (AcceptBy( S, H1, H2, H3, I, ep, n, hs, ha, pe ) @ #i)
+ ∧
+  (∀ S2 ep2 n2 hs2 ha2 pe2 #j.
+    (HolderSigned( H4, S2, ep2, n2, hs2, ha2, pe2 ) @ #j) ⇒ ⊥) ∧
+  (∀ H #c. (CorruptH( H ) @ #c) ⇒ ⊥) ∧
+  (∀ I2 #c. (CorruptI( I2 ) @ #c) ⇒ ⊥) ∧
+  (∀ S2 #c. (CorruptAK( S2 ) @ #c) ⇒ ⊥)"
+*/
+by sorry
+
+lemma executable_two_episodes:
+  exists-trace
+  "∃ S ep1 ep2 n1 n2 #i #j.
+    (((((Accept( S, ep1, n1 ) @ #i) ∧ (Accept( S, ep2, n2 ) @ #j)) ∧
+       (#i < #j)) ∧
+      (¬(∃ H #r. CorruptH( H ) @ #r))) ∧
+     (¬(∃ I #r. CorruptI( I ) @ #r))) ∧
+    (¬(∃ S2 #r. CorruptAK( S2 ) @ #r))"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ S ep1 ep2 n1 n2 #i #j.
+  (Accept( S, ep1, n1 ) @ #i) ∧ (Accept( S, ep2, n2 ) @ #j)
+ ∧
+  (#i < #j) ∧
+  (∀ H #r. (CorruptH( H ) @ #r) ⇒ ⊥) ∧
+  (∀ I #r. (CorruptI( I ) @ #r) ⇒ ⊥) ∧
+  (∀ S2 #r. (CorruptAK( S2 ) @ #r) ⇒ ⊥)"
+*/
+by sorry
+
+lemma token_one_time:
+  all-traces
+  "∀ S ep n1 n2 #i #j.
+    ((Accept( S, ep, n1 ) @ #i) ∧ (Accept( S, ep, n2 ) @ #j)) ⇒ (#i = #j)"
+/*
+guarded formula characterizing all counter-examples:
+"∃ S ep n1 n2 #i #j.
+  (Accept( S, ep, n1 ) @ #i) ∧ (Accept( S, ep, n2 ) @ #j) ∧ ¬(#i = #j)"
+*/
+by sorry
+
+lemma custody_bound:
+  all-traces
+  "∀ S Ha1 Ha2 Ha3 I ep n hs ha pe #i.
+    (AcceptBy( S, Ha1, Ha2, Ha3, I, ep, n, hs, ha, pe ) @ #i) ⇒
+    ((∃ #j. (CustodyRegained( I, S, ep, n ) @ #j) ∧ (#j < #i)) ∨
+     (∃ #r. CorruptI( I ) @ #r))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ S Ha1 Ha2 Ha3 I ep n hs ha pe #i.
+  (AcceptBy( S, Ha1, Ha2, Ha3, I, ep, n, hs, ha, pe ) @ #i)
+ ∧
+  (∀ #j. (CustodyRegained( I, S, ep, n ) @ #j) ⇒ ¬(#j < #i)) ∧
+  (∀ #r. (CorruptI( I ) @ #r) ⇒ ⊥)"
+*/
+by sorry
+
+lemma threshold_authorisation:
+  all-traces
+  "∀ S Ha1 Ha2 Ha3 I ep n hs ha pe #i.
+    (AcceptBy( S, Ha1, Ha2, Ha3, I, ep, n, hs, ha, pe ) @ #i) ⇒
+    ((((((¬(Ha1 = Ha2)) ∧ (¬(Ha1 = Ha3))) ∧ (¬(Ha2 = Ha3))) ∧
+       ((∃ #j. (HolderSigned( Ha1, S, ep, n, hs, ha, pe ) @ #j) ∧ (#j < #i)) ∨
+        (∃ #r. CorruptH( Ha1 ) @ #r))) ∧
+      ((∃ #j. (HolderSigned( Ha2, S, ep, n, hs, ha, pe ) @ #j) ∧ (#j < #i)) ∨
+       (∃ #r. CorruptH( Ha2 ) @ #r))) ∧
+     ((∃ #j. (HolderSigned( Ha3, S, ep, n, hs, ha, pe ) @ #j) ∧ (#j < #i)) ∨
+      (∃ #r. CorruptH( Ha3 ) @ #r)))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ S Ha1 Ha2 Ha3 I ep n hs ha pe #i.
+  (AcceptBy( S, Ha1, Ha2, Ha3, I, ep, n, hs, ha, pe ) @ #i)
+ ∧
+  ((Ha1 = Ha2) ∨
+   (Ha1 = Ha3) ∨
+   (Ha2 = Ha3) ∨
+   ((∀ #j. (HolderSigned( Ha1, S, ep, n, hs, ha, pe ) @ #j) ⇒ ¬(#j < #i)) ∧
+    (∀ #r. (CorruptH( Ha1 ) @ #r) ⇒ ⊥)) ∨
+   ((∀ #j. (HolderSigned( Ha2, S, ep, n, hs, ha, pe ) @ #j) ⇒ ¬(#j < #i)) ∧
+    (∀ #r. (CorruptH( Ha2 ) @ #r) ⇒ ⊥)) ∨
+   ((∀ #j. (HolderSigned( Ha3, S, ep, n, hs, ha, pe ) @ #j) ⇒ ¬(#j < #i)) ∧
+    (∀ #r. (CorruptH( Ha3 ) @ #r) ⇒ ⊥)))"
+*/
+by sorry
+
+lemma accept_set_in_cfg:
+  all-traces
+  "∀ S Ha1 Ha2 Ha3 I ep n hs ha pe #i.
+    (AcceptBy( S, Ha1, Ha2, Ha3, I, ep, n, hs, ha, pe ) @ #i) ⇒
+    (∃ H1 H2 H3 H4 k #r.
+      ((KeyOf( S, H1, H2, H3, H4, k ) @ #r) ∧ (#r < #i)) ∧
+      ((((((Ha1 = H1) ∧ (Ha2 = H2)) ∧ (Ha3 = H3)) ∨
+         (((Ha1 = H1) ∧ (Ha2 = H2)) ∧ (Ha3 = H4))) ∨
+        (((Ha1 = H1) ∧ (Ha2 = H3)) ∧ (Ha3 = H4))) ∨
+       (((Ha1 = H2) ∧ (Ha2 = H3)) ∧ (Ha3 = H4))))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ S Ha1 Ha2 Ha3 I ep n hs ha pe #i.
+  (AcceptBy( S, Ha1, Ha2, Ha3, I, ep, n, hs, ha, pe ) @ #i)
+ ∧
+  ∀ H1 H2 H3 H4 k #r.
+   (KeyOf( S, H1, H2, H3, H4, k ) @ #r)
+  ⇒
+   ((¬(#r < #i)) ∨
+    ((((¬(Ha1 = H1)) ∨ (¬(Ha2 = H2)) ∨ (¬(Ha3 = H3)))) ∧
+     (((¬(Ha1 = H1)) ∨ (¬(Ha2 = H2)) ∨ (¬(Ha3 = H4)))) ∧
+     (((¬(Ha1 = H1)) ∨ (¬(Ha2 = H3)) ∨ (¬(Ha3 = H4)))) ∧
+     (((¬(Ha1 = H2)) ∨ (¬(Ha2 = H3)) ∨ (¬(Ha3 = H4))))))"
+*/
+by sorry
+
+lemma ke_secrecy:
+  all-traces
+  "∀ S H1 H2 H3 H4 k #i.
+    (KeyOf( S, H1, H2, H3, H4, k ) @ #i) ⇒
+    ((((((¬(∃ #j. K( k ) @ #j)) ∨
+         (∃ #r1 #r2 #r3.
+           ((CorruptH( H1 ) @ #r1) ∧ (CorruptH( H2 ) @ #r2)) ∧
+           (CorruptH( H3 ) @ #r3))) ∨
+        (∃ #r1 #r2 #r4.
+          ((CorruptH( H1 ) @ #r1) ∧ (CorruptH( H2 ) @ #r2)) ∧
+          (CorruptH( H4 ) @ #r4))) ∨
+       (∃ #r1 #r3 #r4.
+         ((CorruptH( H1 ) @ #r1) ∧ (CorruptH( H3 ) @ #r3)) ∧
+         (CorruptH( H4 ) @ #r4))) ∨
+      (∃ #r2 #r3 #r4.
+        ((CorruptH( H2 ) @ #r2) ∧ (CorruptH( H3 ) @ #r3)) ∧
+        (CorruptH( H4 ) @ #r4))) ∨
+     (∃ #a. CorruptAK( S ) @ #a))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ S H1 H2 H3 H4 k #i.
+  (KeyOf( S, H1, H2, H3, H4, k ) @ #i)
+ ∧
+  (∃ #j. (K( k ) @ #j)) ∧
+  (∀ #r1 #r2 #r3.
+    (CorruptH( H1 ) @ #r1) ∧ (CorruptH( H2 ) @ #r2) ∧ (CorruptH( H3 ) @ #r3)
+   ⇒
+    ⊥) ∧
+  (∀ #r1 #r2 #r4.
+    (CorruptH( H1 ) @ #r1) ∧ (CorruptH( H2 ) @ #r2) ∧ (CorruptH( H4 ) @ #r4)
+   ⇒
+    ⊥) ∧
+  (∀ #r1 #r3 #r4.
+    (CorruptH( H1 ) @ #r1) ∧ (CorruptH( H3 ) @ #r3) ∧ (CorruptH( H4 ) @ #r4)
+   ⇒
+    ⊥) ∧
+  (∀ #r2 #r3 #r4.
+    (CorruptH( H2 ) @ #r2) ∧ (CorruptH( H3 ) @ #r3) ∧ (CorruptH( H4 ) @ #r4)
+   ⇒
+    ⊥) ∧
+  (∀ #a. (CorruptAK( S ) @ #a) ⇒ ⊥)"
+*/
+simplify
+solve( !PkH( $H1, pk1 ) ▶₉ #i )
+  case Holder_Init
+  solve( !PkH( $H2, pk2 ) ▶₁₀ #i )
+    case Holder_Init
+    solve( !PkH( $H3, pk3 ) ▶₁₁ #i )
+      case Holder_Init
+      solve( !PkH( $H4, pk4 ) ▶₁₂ #i )
+        case Holder_Init
+        solve( !PkI( $I, pkI ) ▶₁₃ #i )
+          case Issuer_Init
+          solve( !KU( ~p12 ) @ #vk.1 )
+            case Corrupt_Holder_case_1
+            solve( !KU( ~p13 ) @ #vk.3 )
+              case Corrupt_Holder_case_1
+              solve( !KU( ~p23 ) @ #vk.7 )
+                case Corrupt_Holder_case_1
+                by contradiction /* from formulas */
+              next
+                case Corrupt_Holder_case_2
+                by contradiction /* from formulas */
+              next
+                case Holder_Release_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              qed
+            next
+              case Corrupt_Holder_case_2
+              solve( !KU( ~p34 ) @ #vk.10 )
+                case Corrupt_Holder_case_1
+                by contradiction /* from formulas */
+              next
+                case Corrupt_Holder_case_2
+                by contradiction /* from formulas */
+              next
+                case Holder_Release_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              qed
+            next
+              case Holder_Release_case_1
+              solve( !KU( ~p23 ) @ #vk.7 )
+                case Corrupt_Holder_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Corrupt_Holder_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.28 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.28 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              qed
+            next
+              case Holder_Release_case_2
+              solve( !KU( ~p34 ) @ #vk.10 )
+                case Corrupt_Holder_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Corrupt_Holder_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.28 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.28 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              qed
+            qed
+          next
+            case Corrupt_Holder_case_2
+            solve( !KU( ~p14 ) @ #vk.5 )
+              case Corrupt_Holder_case_1
+              solve( !KU( ~p24 ) @ #vk.9 )
+                case Corrupt_Holder_case_1
+                by contradiction /* from formulas */
+              next
+                case Corrupt_Holder_case_2
+                by contradiction /* from formulas */
+              next
+                case Holder_Release_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              qed
+            next
+              case Corrupt_Holder_case_2
+              solve( !KU( ~p34 ) @ #vk.10 )
+                case Corrupt_Holder_case_1
+                by contradiction /* from formulas */
+              next
+                case Corrupt_Holder_case_2
+                by contradiction /* from formulas */
+              next
+                case Holder_Release_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              qed
+            next
+              case Holder_Release_case_1
+              solve( !KU( ~p24 ) @ #vk.9 )
+                case Corrupt_Holder_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Corrupt_Holder_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.28 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.28 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              qed
+            next
+              case Holder_Release_case_2
+              solve( !KU( ~p34 ) @ #vk.10 )
+                case Corrupt_Holder_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Corrupt_Holder_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.28 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.28 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              qed
+            qed
+          next
+            case Holder_Release_case_1
+            solve( !KU( ~p13 ) @ #vk.3 )
+              case Corrupt_Holder_case_1
+              solve( !KU( ~p23 ) @ #vk.7 )
+                case Corrupt_Holder_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Corrupt_Holder_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.28 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.28 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              qed
+            next
+              case Corrupt_Holder_case_2
+              solve( !KU( ~p34 ) @ #vk.10 )
+                case Corrupt_Holder_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Corrupt_Holder_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.28 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.28 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              qed
+            next
+              case Holder_Release_case_1
+              solve( !KU( ~p23 ) @ #vk.7 )
+                case Corrupt_Holder_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.29 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Corrupt_Holder_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.29 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.31 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.61 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.31 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.61 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              qed
+            next
+              case Holder_Release_case_2
+              solve( !KU( ~p34 ) @ #vk.10 )
+                case Corrupt_Holder_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.29 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Corrupt_Holder_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.29 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.31 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.61 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.31 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.61 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              qed
+            qed
+          next
+            case Holder_Release_case_2
+            solve( !KU( ~p14 ) @ #vk.5 )
+              case Corrupt_Holder_case_1
+              solve( !KU( ~p24 ) @ #vk.9 )
+                case Corrupt_Holder_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Corrupt_Holder_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.28 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.28 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              qed
+            next
+              case Corrupt_Holder_case_2
+              solve( !KU( ~p34 ) @ #vk.10 )
+                case Corrupt_Holder_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Corrupt_Holder_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.26 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.28 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.29 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.28 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.28 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              qed
+            next
+              case Holder_Release_case_1
+              solve( !KU( ~p24 ) @ #vk.9 )
+                case Corrupt_Holder_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.29 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Corrupt_Holder_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.29 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.31 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.61 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.31 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.61 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              qed
+            next
+              case Holder_Release_case_2
+              solve( !KU( ~p34 ) @ #vk.10 )
+                case Corrupt_Holder_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.29 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Corrupt_Holder_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.29 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.31 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.45 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_1
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.31 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.61 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              next
+                case Holder_Release_case_2
+                solve( !KU( sign(<'req', $S, ep, n, hs, ha, pk(x)>, ~ak) ) @ #vk.31 )
+                  case Platform_Request_1
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_1
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_2
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_3
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case Platform_Request_2_case_4
+                  by solve( !KU( ~e ) @ #vk.34 )
+                next
+                  case c_sign
+                  solve( !KU( ~ak ) @ #vk.61 )
+                    case Corrupt_AK
+                    by contradiction /* from formulas */
+                  qed
+                qed
+              qed
+            qed
+          qed
+        qed
+      qed
+    qed
+  qed
+qed
+
+lemma ke_secrecy_without_ak_condition:
+  all-traces
+  "∀ S H1 H2 H3 H4 k #i.
+    (KeyOf( S, H1, H2, H3, H4, k ) @ #i) ⇒
+    (((((¬(∃ #j. K( k ) @ #j)) ∨
+        (∃ #r1 #r2 #r3.
+          ((CorruptH( H1 ) @ #r1) ∧ (CorruptH( H2 ) @ #r2)) ∧
+          (CorruptH( H3 ) @ #r3))) ∨
+       (∃ #r1 #r2 #r4.
+         ((CorruptH( H1 ) @ #r1) ∧ (CorruptH( H2 ) @ #r2)) ∧
+         (CorruptH( H4 ) @ #r4))) ∨
+      (∃ #r1 #r3 #r4.
+        ((CorruptH( H1 ) @ #r1) ∧ (CorruptH( H3 ) @ #r3)) ∧
+        (CorruptH( H4 ) @ #r4))) ∨
+     (∃ #r2 #r3 #r4.
+       ((CorruptH( H2 ) @ #r2) ∧ (CorruptH( H3 ) @ #r3)) ∧
+       (CorruptH( H4 ) @ #r4)))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ S H1 H2 H3 H4 k #i.
+  (KeyOf( S, H1, H2, H3, H4, k ) @ #i)
+ ∧
+  (∃ #j. (K( k ) @ #j)) ∧
+  (∀ #r1 #r2 #r3.
+    (CorruptH( H1 ) @ #r1) ∧ (CorruptH( H2 ) @ #r2) ∧ (CorruptH( H3 ) @ #r3)
+   ⇒
+    ⊥) ∧
+  (∀ #r1 #r2 #r4.
+    (CorruptH( H1 ) @ #r1) ∧ (CorruptH( H2 ) @ #r2) ∧ (CorruptH( H4 ) @ #r4)
+   ⇒
+    ⊥) ∧
+  (∀ #r1 #r3 #r4.
+    (CorruptH( H1 ) @ #r1) ∧ (CorruptH( H3 ) @ #r3) ∧ (CorruptH( H4 ) @ #r4)
+   ⇒
+    ⊥) ∧
+  (∀ #r2 #r3 #r4.
+    (CorruptH( H2 ) @ #r2) ∧ (CorruptH( H3 ) @ #r3) ∧ (CorruptH( H4 ) @ #r4)
+   ⇒
+    ⊥)"
+*/
+by sorry
+
+lemma ke_leaks_if_t_holders_corrupt:
+  exists-trace
+  "∃ S H1 H2 H3 H4 k #i #j.
+    (((KeyOf( S, H1, H2, H3, H4, k ) @ #i) ∧ (K( k ) @ #j)) ∧
+     (¬(∃ #c. CorruptH( H4 ) @ #c))) ∧
+    (¬(∃ S2 #a. CorruptAK( S2 ) @ #a))"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ S H1 H2 H3 H4 k #i #j.
+  (KeyOf( S, H1, H2, H3, H4, k ) @ #i) ∧ (K( k ) @ #j)
+ ∧
+  (∀ #c. (CorruptH( H4 ) @ #c) ⇒ ⊥) ∧
+  (∀ S2 #a. (CorruptAK( S2 ) @ #a) ⇒ ⊥)"
+*/
+by sorry
+
+lemma ke_secret_with_t_minus_1_corrupt:
+  all-traces
+  "∀ S H1 H2 H3 H4 k #i #c1 #c2.
+    ((((((KeyOf( S, H1, H2, H3, H4, k ) @ #i) ∧ (CorruptH( H1 ) @ #c1)) ∧
+        (CorruptH( H2 ) @ #c2)) ∧
+       (¬(∃ #d. CorruptH( H3 ) @ #d))) ∧
+      (¬(∃ #d. CorruptH( H4 ) @ #d))) ∧
+     (¬(∃ #a. CorruptAK( S ) @ #a))) ⇒
+    (¬(∃ #j. K( k ) @ #j))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ S H1 H2 H3 H4 k #i #c1 #c2.
+  (KeyOf( S, H1, H2, H3, H4, k ) @ #i) ∧
+  (CorruptH( H1 ) @ #c1) ∧
+  (CorruptH( H2 ) @ #c2)
+ ∧
+  (∀ #d. (CorruptH( H3 ) @ #d) ⇒ ⊥) ∧
+  (∀ #d. (CorruptH( H4 ) @ #d) ⇒ ⊥) ∧
+  (∀ #a. (CorruptAK( S ) @ #a) ⇒ ⊥) ∧
+  (∃ #j. (K( k ) @ #j))"
+*/
+by sorry
+
+lemma t_minus_1_corrupt_with_accept_possible:
+  exists-trace
+  "∃ S H1 H2 H3 H4 k ep n #i #j #c1 #c2.
+    ((((((KeyOf( S, H1, H2, H3, H4, k ) @ #i) ∧ (Accept( S, ep, n ) @ #j)) ∧
+        (CorruptH( H1 ) @ #c1)) ∧
+       (CorruptH( H2 ) @ #c2)) ∧
+      (¬(∃ #d. CorruptH( H3 ) @ #d))) ∧
+     (¬(∃ #d. CorruptH( H4 ) @ #d))) ∧
+    (¬(∃ S2 #a. CorruptAK( S2 ) @ #a))"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ S H1 H2 H3 H4 k ep n #i #j #c1 #c2.
+  (KeyOf( S, H1, H2, H3, H4, k ) @ #i) ∧
+  (Accept( S, ep, n ) @ #j) ∧
+  (CorruptH( H1 ) @ #c1) ∧
+  (CorruptH( H2 ) @ #c2)
+ ∧
+  (∀ #d. (CorruptH( H3 ) @ #d) ⇒ ⊥) ∧
+  (∀ #d. (CorruptH( H4 ) @ #d) ⇒ ⊥) ∧
+  (∀ S2 #a. (CorruptAK( S2 ) @ #a) ⇒ ⊥)"
+*/
+by sorry
+
+/* All wellformedness checks were successful. */
+
+/*
+Generated from:
+Tamarin version 1.12.0
+Maude version 3.5.1
+Git revision: 82780bbaf3328a45f624ddb41e51bf75425f851c (with uncommited changes), branch: master
+Compiled at: 2026-03-07 14:22:39.174278293 UTC
+*/
+
+end
+
+==============================================================================
+summary of summaries:
+
+analyzed: sgrd_restore_3of4_gen.spthy
+
+  processing time: 152.36s
+  
+  executable (exists-trace): analysis incomplete (1 steps)
+  executable_only_t_holders (exists-trace): analysis incomplete (1 steps)
+  executable_two_episodes (exists-trace): analysis incomplete (1 steps)
+  token_one_time (all-traces): analysis incomplete (1 steps)
+  custody_bound (all-traces): analysis incomplete (1 steps)
+  threshold_authorisation (all-traces): analysis incomplete (1 steps)
+  accept_set_in_cfg (all-traces): analysis incomplete (1 steps)
+  ke_secrecy (all-traces): verified (483 steps)
+  ke_secrecy_without_ak_condition (all-traces): analysis incomplete (1 steps)
+  ke_leaks_if_t_holders_corrupt (exists-trace): analysis incomplete (1 steps)
+  ke_secret_with_t_minus_1_corrupt (all-traces): analysis incomplete (1 steps)
+  t_minus_1_corrupt_with_accept_possible (exists-trace): analysis incomplete (1 steps)
+
+==============================================================================
+# wall-clock: 152.634714477 s, exit code 0 (137 = killed at the 1200 s limit)

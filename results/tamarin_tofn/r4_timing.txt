@@ -1,0 +1,9 @@
+executable	rc=0	wall=398.0s
+executable_only_two_holders	rc=0	wall=55.5s
+executable_two_episodes	rc=0	wall=159.5s
+token_one_time	rc=0	wall=108.3s
+custody_bound	rc=137	wall=1200.1s
+threshold_authorisation	rc=0	wall=358.3s
+ke_secrecy	rc=0	wall=102.3s
+ke_secrecy_without_ak_condition	rc=0	wall=38.0s
+ke_leaks_if_two_holders_corrupt	rc=0	wall=30.3s

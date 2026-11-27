@@ -1,0 +1,2 @@
+# Shell scripts must keep LF endings to run under bash/WSL.
+*.sh text eol=lf

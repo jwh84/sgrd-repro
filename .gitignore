@@ -15,3 +15,6 @@ env/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Tamarin 재현 실행 출력(커밋한 결과는 results/tamarin_tofn/)
+out/

@@ -25,6 +25,7 @@ to make any discrepancy an exit code, `--no-figures` to skip matplotlib.
 | `sgrd/modelcheck.py` | Transition system, twelve properties, eight designs (B0, B1–B3, K1–K3, H1), with P4–P6 checked at every stage advance, false triggers, and the offline path. Exhaustive enumeration of the reachable transition relation, plus a mutation test showing each property can fail. |
 | `sgrd/smv.py` | The same controller re-encoded for NuSMV, as an independent symbolic cross-check of every verdict. |
 | `models/sgrd_restore.spthy` | Tamarin model of the online restoration exchange (eight lemmas). |
+| `models/tofn/`, `scripts/tamarin/`, `results/tamarin_tofn/` | Tamarin t-of-n models (2-of-3, 2-of-4, 3-of-4), generators, runners and outputs (thesis-v1.3). |
 | `sgrd/montecarlo.py` | Event-level Monte Carlo cross-check of the chain under non-exponential assumptions. |
 | `sgrd/refimpl/conformance.py` | Model–implementation conformance test: random event sequences from the model, replayed on the reference implementation. |
 | `sgrd/ctmc.py` | The absorbing continuous-time Markov chain, solved by fundamental matrix. |
@@ -134,6 +135,43 @@ python -m sgrd.refimpl.conformance 120        # 120 walks x 60 events, model vs 
 Reachable state and transition counts are encoding-dependent and are reported
 for information. The verdicts are the claim.
 
+## Tamarin t-of-n models (thesis-v1.3)
+
+Release thesis-v1.3 adds Tamarin models and results for the 2-of-3, 2-of-4 and
+3-of-4 configurations of the online restoration exchange, alongside the 2-of-2
+model above. Verdicts, steps, times, the model-to-output mapping and the
+argument for each reformulation are in `results/tamarin_tofn/RESULTS.md`.
+
+| Path | Contents |
+|---|---|
+| `models/tofn/` | 2-of-3 (`sgrd_restore_2of3*.spthy`), 2-of-4 (`sgrd_restore_2of4*.spthy`), 3-of-4 (`sgrd_restore_3of4_{gen,pos1,pos2,pos3,akwit}.spthy`). |
+| `scripts/tamarin/` | Model generators (`gen_2ofn.py`, `gen_tofn.py`, `gen_tofn_pos.py`) and runners (`run_lemmas.sh`: one lemma per process with a time limit; `run_guard.sh`: also a memory limit and peak-RSS record). |
+| `results/tamarin_tofn/` | Per-lemma Tamarin outputs, `<prefix>_timing.txt` files, the 2-of-2 baseline output (`r2_all.txt`) and `RESULTS.md`. |
+
+Tamarin 1.12.0, Maude 3.5.1; every lemma is run as
+`tamarin-prover --prove=<lemma> <model> --auto-sources --derivcheck-timeout=0 +RTS -M5G -RTS`.
+In the 3-of-4 configuration, threshold authorisation is proved as the
+conjunction of three per-position lemmas and `accept_distinct`, and the
+counterexample for the AK control is shown by two narrowed exists-trace witness
+lemmas (verified). The 2-of-4 `custody_bound` is proved with the accept rules'
+input tuple in cust-first order. Reproduce from the repository root (outputs go
+to `out/`, which is ignored by git; the runners read `MAUDE_LIB`, `TAMARIN`,
+`TLIM`, `RSSKB` and `MEM`, documented in their headers):
+
+```bash
+M=models/tofn; O=out/tamarin_tofn; R=scripts/tamarin
+L23="executable executable_without_third_holder executable_two_episodes token_one_time custody_bound threshold_authorisation accept_pair_in_cfg ke_secrecy ke_secrecy_without_ak_condition ke_leaks_if_two_holders_corrupt"
+bash $R/run_lemmas.sh $M/sgrd_restore_2of3.spthy $O/r3 $L23                 # 2-of-3
+bash $R/run_lemmas.sh $M/sgrd_restore_2of3_custfirst.spthy $O/r3cf $L23     # 2-of-3, cust first
+bash $R/run_lemmas.sh $M/sgrd_restore_2of4.spthy $O/r4 executable executable_only_two_holders executable_two_episodes token_one_time threshold_authorisation ke_secrecy ke_secrecy_without_ak_condition ke_leaks_if_two_holders_corrupt
+bash $R/run_lemmas.sh $M/sgrd_restore_2of4_custfirst.spthy $O/r4cf custody_bound
+bash $R/run_lemmas.sh $M/sgrd_restore_3of4_gen.spthy $O/g34 executable executable_only_t_holders executable_two_episodes token_one_time custody_bound accept_set_in_cfg ke_secrecy ke_secret_with_t_minus_1_corrupt t_minus_1_corrupt_with_accept_possible ke_leaks_if_t_holders_corrupt
+bash $R/run_guard.sh $M/sgrd_restore_3of4_pos1.spthy $O/g34p1 threshold_authorisation_pos accept_distinct
+bash $R/run_guard.sh $M/sgrd_restore_3of4_pos2.spthy $O/g34p2 threshold_authorisation_pos
+bash $R/run_guard.sh $M/sgrd_restore_3of4_pos3.spthy $O/g34p3 threshold_authorisation_pos
+bash $R/run_guard.sh $M/sgrd_restore_3of4_akwit.spthy $O/g34akw ke_leak_ak_only ke_leak_ak_plus_one_holder
+```
+
 ## Data
 
 The ASAM database is public: <https://msi.nga.mil/Piracy>.
@@ -167,7 +205,7 @@ Two licences, split by what the file is.
 
 | Scope | Licence | File |
 |---|---|---|
-| Software — `run_all.py`, `dump_counterexamples.py`, `sgrd/`, `tests/` | MIT | `LICENSE` |
+| Software — `run_all.py`, `dump_counterexamples.py`, `sgrd/`, `scripts/`, `tests/` | MIT | `LICENSE` |
 | Derived data and results — everything under `results/` | CC BY 4.0 | `results/LICENSE` |
 
 The underlying ASAM records are published by the US National

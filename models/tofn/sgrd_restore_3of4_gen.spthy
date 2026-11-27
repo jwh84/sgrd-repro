@@ -1,0 +1,226 @@
+theory SGRD_Restore_3of4
+begin
+
+/*
+  SGRD 온라인 복원 기호 모델 — 3-of-4 시험판(gen_tofn.py 로 생성, 원 모델 sgrd_restore.spthy 의 일반화).
+  복제 비밀 분산: 크기 2 인 보유자 부분집합마다 조각 하나, 모두 6개.
+  K_e = <p12, p13, p14, p23, p24, p34>.
+  보유자 Hi 는 자기가 들어 있지 않은 부분집합의 조각을 모두 가진다(보유자마다 3개).
+  플랫폼은 Cfg 의 서로 다른 3 명의 토큰 서명과 관리권 증명을 확인하면 받아들인다(집합마다 규칙 하나, 회차마다).
+*/
+
+builtins: asymmetric-encryption, signing, hashing
+
+rule Holder_Init:
+  [ Fr(~sk) ] --[ HolderInit($H) ]-> [ !LtkH($H, ~sk), !PkH($H, pk(~sk)), Out(pk(~sk)) ]
+
+rule Issuer_Init:
+  [ Fr(~sk) ] --[ IssuerInit($I) ]-> [ !LtkI($I, ~sk), !PkI($I, pk(~sk)), Out(pk(~sk)) ]
+
+rule Register:
+  [ Fr(~ak), Fr(~p12), Fr(~p13), Fr(~p14), Fr(~p23), Fr(~p24), Fr(~p34), Fr(~ep1), Fr(~ep2),
+    !PkH($H1, pk1), !PkH($H2, pk2), !PkH($H3, pk3), !PkH($H4, pk4), !PkI($I, pkI) ]
+  --[ KeyOf($S, $H1, $H2, $H3, $H4, <~p12, ~p13, ~p14, ~p23, ~p24, ~p34>),
+      Neq($H1, $H2), Neq($H1, $H3), Neq($H1, $H4), Neq($H2, $H3), Neq($H2, $H4), Neq($H3, $H4), Once($S) ]->
+  [ !AK($S, ~ak), !PkAK($S, pk(~ak)), Out(pk(~ak)),
+    !Share($H1, $S, $I, <~p23, ~p24, ~p34>),
+    !Share($H2, $S, $I, <~p13, ~p14, ~p34>),
+    !Share($H3, $S, $I, <~p12, ~p14, ~p24>),
+    !Share($H4, $S, $I, <~p12, ~p13, ~p23>),
+    !Cfg($S, $H1, $H2, $H3, $H4, $I),
+    Ep1($S, ~ep1, ~ep2), Out(<~ep1, ~ep2>) ]
+
+rule Corrupt_Holder:
+  [ !LtkH($H, sk), !Share($H, S, I, p) ] --[ CorruptH($H) ]-> [ Out(<sk, p>) ]
+
+rule Corrupt_Issuer:
+  [ !LtkI($I, sk) ] --[ CorruptI($I) ]-> [ Out(sk) ]
+
+rule Corrupt_AK:
+  [ !AK($S, ak) ] --[ CorruptAK($S) ]-> [ Out(ak) ]
+
+rule Platform_Request_1:
+  [ Ep1(S, ep, nxt), !AK(S, ak), Fr(~n), Fr(~e), Fr(~hsafe), Fr(~hatt) ]
+  --[ Request(S, ep, ~n, pk(~e)) ]->
+  [ Waiting1(S, ep, nxt, ~n, ~e, ~hsafe, ~hatt),
+    Out(<<'req', S, ep, ~n, ~hsafe, ~hatt, pk(~e)>, sign(<'req', S, ep, ~n, ~hsafe, ~hatt, pk(~e)>, ak)>) ]
+
+rule Platform_Request_2:
+  [ Ep2(S, ep), !AK(S, ak), Fr(~n), Fr(~e), Fr(~hsafe), Fr(~hatt) ]
+  --[ Request(S, ep, ~n, pk(~e)) ]->
+  [ Waiting2(S, ep, ~n, ~e, ~hsafe, ~hatt),
+    Out(<<'req', S, ep, ~n, ~hsafe, ~hatt, pk(~e)>, sign(<'req', S, ep, ~n, ~hsafe, ~hatt, pk(~e)>, ak)>) ]
+
+rule Issuer_Custody:
+  [ !LtkI(I, skI), In(<S, ep, n>) ]
+  --[ CustodyRegained(I, S, ep, n) ]->
+  [ Out(sign(<'cust', S, ep, n>, skI)) ]
+
+rule Holder_Release:
+  [ !LtkH(H, skH), !Share(H, S, I, p), !PkAK(S, pkak), !PkI(I, pkI),
+    In(<<'req', S, ep, n, hs, ha, pke>, rsig, cust>) ]
+  --[ Eq(verify(rsig, <'req', S, ep, n, hs, ha, pke>, pkak), true),
+      Eq(verify(cust, <'cust', S, ep, n>, pkI), true),
+      HolderSigned(H, S, ep, n, hs, ha, pke) ]->
+  [ Out(<sign(<'tok', S, ep, n, hs, ha, h(cust), pke>, skH), aenc(<'share', S, ep, n, p>, pke)>) ]
+
+rule Platform_Accept_1_123:
+  [ Waiting1(S, ep, nxt, n, e, hs, ha), !Cfg(S, H1, H2, H3, H4, I),
+    !PkH(H1, pk1), !PkH(H2, pk2), !PkH(H3, pk3), !PkI(I, pkI), In(<cust, sig1, sig2, sig3>) ]
+  --[ Eq(verify(cust, <'cust', S, ep, n>, pkI), true),
+      Eq(verify(sig1, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk1), true),
+      Eq(verify(sig2, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk2), true),
+      Eq(verify(sig3, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk3), true),
+      Accept(S, ep, n), AcceptBy(S, H1, H2, H3, I, ep, n, hs, ha, pk(e)) ]->
+  [ Ep2(S, nxt) ]
+
+rule Platform_Accept_1_124:
+  [ Waiting1(S, ep, nxt, n, e, hs, ha), !Cfg(S, H1, H2, H3, H4, I),
+    !PkH(H1, pk1), !PkH(H2, pk2), !PkH(H4, pk3), !PkI(I, pkI), In(<cust, sig1, sig2, sig3>) ]
+  --[ Eq(verify(cust, <'cust', S, ep, n>, pkI), true),
+      Eq(verify(sig1, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk1), true),
+      Eq(verify(sig2, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk2), true),
+      Eq(verify(sig3, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk3), true),
+      Accept(S, ep, n), AcceptBy(S, H1, H2, H4, I, ep, n, hs, ha, pk(e)) ]->
+  [ Ep2(S, nxt) ]
+
+rule Platform_Accept_1_134:
+  [ Waiting1(S, ep, nxt, n, e, hs, ha), !Cfg(S, H1, H2, H3, H4, I),
+    !PkH(H1, pk1), !PkH(H3, pk2), !PkH(H4, pk3), !PkI(I, pkI), In(<cust, sig1, sig2, sig3>) ]
+  --[ Eq(verify(cust, <'cust', S, ep, n>, pkI), true),
+      Eq(verify(sig1, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk1), true),
+      Eq(verify(sig2, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk2), true),
+      Eq(verify(sig3, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk3), true),
+      Accept(S, ep, n), AcceptBy(S, H1, H3, H4, I, ep, n, hs, ha, pk(e)) ]->
+  [ Ep2(S, nxt) ]
+
+rule Platform_Accept_1_234:
+  [ Waiting1(S, ep, nxt, n, e, hs, ha), !Cfg(S, H1, H2, H3, H4, I),
+    !PkH(H2, pk1), !PkH(H3, pk2), !PkH(H4, pk3), !PkI(I, pkI), In(<cust, sig1, sig2, sig3>) ]
+  --[ Eq(verify(cust, <'cust', S, ep, n>, pkI), true),
+      Eq(verify(sig1, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk1), true),
+      Eq(verify(sig2, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk2), true),
+      Eq(verify(sig3, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk3), true),
+      Accept(S, ep, n), AcceptBy(S, H2, H3, H4, I, ep, n, hs, ha, pk(e)) ]->
+  [ Ep2(S, nxt) ]
+
+rule Platform_Accept_2_123:
+  [ Waiting2(S, ep, n, e, hs, ha), !Cfg(S, H1, H2, H3, H4, I),
+    !PkH(H1, pk1), !PkH(H2, pk2), !PkH(H3, pk3), !PkI(I, pkI), In(<cust, sig1, sig2, sig3>) ]
+  --[ Eq(verify(cust, <'cust', S, ep, n>, pkI), true),
+      Eq(verify(sig1, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk1), true),
+      Eq(verify(sig2, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk2), true),
+      Eq(verify(sig3, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk3), true),
+      Accept(S, ep, n), AcceptBy(S, H1, H2, H3, I, ep, n, hs, ha, pk(e)) ]->
+  [ ]
+
+rule Platform_Accept_2_124:
+  [ Waiting2(S, ep, n, e, hs, ha), !Cfg(S, H1, H2, H3, H4, I),
+    !PkH(H1, pk1), !PkH(H2, pk2), !PkH(H4, pk3), !PkI(I, pkI), In(<cust, sig1, sig2, sig3>) ]
+  --[ Eq(verify(cust, <'cust', S, ep, n>, pkI), true),
+      Eq(verify(sig1, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk1), true),
+      Eq(verify(sig2, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk2), true),
+      Eq(verify(sig3, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk3), true),
+      Accept(S, ep, n), AcceptBy(S, H1, H2, H4, I, ep, n, hs, ha, pk(e)) ]->
+  [ ]
+
+rule Platform_Accept_2_134:
+  [ Waiting2(S, ep, n, e, hs, ha), !Cfg(S, H1, H2, H3, H4, I),
+    !PkH(H1, pk1), !PkH(H3, pk2), !PkH(H4, pk3), !PkI(I, pkI), In(<cust, sig1, sig2, sig3>) ]
+  --[ Eq(verify(cust, <'cust', S, ep, n>, pkI), true),
+      Eq(verify(sig1, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk1), true),
+      Eq(verify(sig2, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk2), true),
+      Eq(verify(sig3, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk3), true),
+      Accept(S, ep, n), AcceptBy(S, H1, H3, H4, I, ep, n, hs, ha, pk(e)) ]->
+  [ ]
+
+rule Platform_Accept_2_234:
+  [ Waiting2(S, ep, n, e, hs, ha), !Cfg(S, H1, H2, H3, H4, I),
+    !PkH(H2, pk1), !PkH(H3, pk2), !PkH(H4, pk3), !PkI(I, pkI), In(<cust, sig1, sig2, sig3>) ]
+  --[ Eq(verify(cust, <'cust', S, ep, n>, pkI), true),
+      Eq(verify(sig1, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk1), true),
+      Eq(verify(sig2, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk2), true),
+      Eq(verify(sig3, <'tok', S, ep, n, hs, ha, h(cust), pk(e)>, pk3), true),
+      Accept(S, ep, n), AcceptBy(S, H2, H3, H4, I, ep, n, hs, ha, pk(e)) ]->
+  [ ]
+
+restriction Eq: "All x y #i. Eq(x, y) @ i ==> x = y"
+restriction Neq: "All x y #i. Neq(x, y) @ i ==> not (x = y)"
+restriction Once: "All S #i #j. Once(S) @ i & Once(S) @ j ==> #i = #j"
+restriction OneHolderKey: "All H #i #j. HolderInit(H) @ i & HolderInit(H) @ j ==> #i = #j"
+restriction OneIssuerKey: "All I #i #j. IssuerInit(I) @ i & IssuerInit(I) @ j ==> #i = #j"
+
+lemma executable: exists-trace
+  "Ex S ep n #i. Accept(S, ep, n) @ i & not (Ex H #r. CorruptH(H) @ r)
+   & not (Ex I #r. CorruptI(I) @ r) & not (Ex S2 #r. CorruptAK(S2) @ r)"
+
+/* 가용성: 나머지 1 명이 어떤 회차에도 서명하지 않아도 받아들여진다 */
+lemma executable_only_t_holders: exists-trace
+  "Ex S H1 H2 H3 H4 I k ep n hs ha pe #r #i.
+     KeyOf(S, H1, H2, H3, H4, k) @ r & AcceptBy(S, H1, H2, H3, I, ep, n, hs, ha, pe) @ i
+   & not (Ex S2 ep2 n2 hs2 ha2 pe2 #j. HolderSigned(H4, S2, ep2, n2, hs2, ha2, pe2) @ j)
+   & not (Ex H #c. CorruptH(H) @ c)
+   & not (Ex I2 #c. CorruptI(I2) @ c) & not (Ex S2 #c. CorruptAK(S2) @ c)"
+
+lemma executable_two_episodes: exists-trace
+  "Ex S ep1 ep2 n1 n2 #i #j. Accept(S, ep1, n1) @ i & Accept(S, ep2, n2) @ j & #i < #j
+   & not (Ex H #r. CorruptH(H) @ r) & not (Ex I #r. CorruptI(I) @ r) & not (Ex S2 #r. CorruptAK(S2) @ r)"
+
+lemma token_one_time:
+  "All S ep n1 n2 #i #j. Accept(S, ep, n1) @ i & Accept(S, ep, n2) @ j ==> #i = #j"
+
+lemma custody_bound:
+  "All S Ha1 Ha2 Ha3 I ep n hs ha pe #i. AcceptBy(S, Ha1, Ha2, Ha3, I, ep, n, hs, ha, pe) @ i ==>
+     (Ex #j. CustodyRegained(I, S, ep, n) @ j & #j < #i) | (Ex #r. CorruptI(I) @ r)"
+
+/* 임계 인가: 받아들인 회차에는 서로 다른 3 명 각각에 대해 (서명했거나 훼손됨) */
+lemma threshold_authorisation:
+  "All S Ha1 Ha2 Ha3 I ep n hs ha pe #i. AcceptBy(S, Ha1, Ha2, Ha3, I, ep, n, hs, ha, pe) @ i ==>
+     not (Ha1 = Ha2)
+   & not (Ha1 = Ha3)
+   & not (Ha2 = Ha3)
+   & ((Ex #j. HolderSigned(Ha1, S, ep, n, hs, ha, pe) @ j & #j < #i) | (Ex #r. CorruptH(Ha1) @ r))
+   & ((Ex #j. HolderSigned(Ha2, S, ep, n, hs, ha, pe) @ j & #j < #i) | (Ex #r. CorruptH(Ha2) @ r))
+   & ((Ex #j. HolderSigned(Ha3, S, ep, n, hs, ha, pe) @ j & #j < #i) | (Ex #r. CorruptH(Ha3) @ r))"
+
+lemma accept_set_in_cfg:
+  "All S Ha1 Ha2 Ha3 I ep n hs ha pe #i. AcceptBy(S, Ha1, Ha2, Ha3, I, ep, n, hs, ha, pe) @ i ==>
+     Ex H1 H2 H3 H4 k #r. KeyOf(S, H1, H2, H3, H4, k) @ r & #r < #i
+       & ((Ha1 = H1 & Ha2 = H2 & Ha3 = H3) | (Ha1 = H1 & Ha2 = H2 & Ha3 = H4) | (Ha1 = H1 & Ha2 = H3 & Ha3 = H4) | (Ha1 = H2 & Ha2 = H3 & Ha3 = H4))"
+
+/* 키 비밀성: 서로 다른 3 명이 훼손되거나 AK 가 훼손되지 않는 한 공격자는 K_e 를 모른다 */
+lemma ke_secrecy:
+  "All S H1 H2 H3 H4 k #i. KeyOf(S, H1, H2, H3, H4, k) @ i ==>
+     not (Ex #j. K(k) @ j)
+     | (Ex #r1 #r2 #r3. CorruptH(H1) @ r1 & CorruptH(H2) @ r2 & CorruptH(H3) @ r3)
+     | (Ex #r1 #r2 #r4. CorruptH(H1) @ r1 & CorruptH(H2) @ r2 & CorruptH(H4) @ r4)
+     | (Ex #r1 #r3 #r4. CorruptH(H1) @ r1 & CorruptH(H3) @ r3 & CorruptH(H4) @ r4)
+     | (Ex #r2 #r3 #r4. CorruptH(H2) @ r2 & CorruptH(H3) @ r3 & CorruptH(H4) @ r4)
+     | (Ex #a. CorruptAK(S) @ a)"
+
+/* 대조용(거짓이어야 정상) */
+lemma ke_secrecy_without_ak_condition:
+  "All S H1 H2 H3 H4 k #i. KeyOf(S, H1, H2, H3, H4, k) @ i ==>
+     not (Ex #j. K(k) @ j)
+     | (Ex #r1 #r2 #r3. CorruptH(H1) @ r1 & CorruptH(H2) @ r2 & CorruptH(H3) @ r3)
+     | (Ex #r1 #r2 #r4. CorruptH(H1) @ r1 & CorruptH(H2) @ r2 & CorruptH(H4) @ r4)
+     | (Ex #r1 #r3 #r4. CorruptH(H1) @ r1 & CorruptH(H3) @ r3 & CorruptH(H4) @ r4)
+     | (Ex #r2 #r3 #r4. CorruptH(H2) @ r2 & CorruptH(H3) @ r3 & CorruptH(H4) @ r4)"
+
+/* 대조용(exists-trace): 3 명만 훼손되어도(나머지 보유자와 AK 온전) K_e 가 샌다 */
+lemma ke_leaks_if_t_holders_corrupt: exists-trace
+  "Ex S H1 H2 H3 H4 k #i #j. KeyOf(S, H1, H2, H3, H4, k) @ i & K(k) @ j
+   & not (Ex #c. CorruptH(H4) @ c) & not (Ex S2 #a. CorruptAK(S2) @ a)"
+
+/* 2 명 훼손(H1..H2, 나머지와 AK 온전)으로는 K_e 가 새지 않는다 — ke_secrecy 의 특수한 경우를 직접 적음 */
+lemma ke_secret_with_t_minus_1_corrupt:
+  "All S H1 H2 H3 H4 k #i #c1 #c2. KeyOf(S, H1, H2, H3, H4, k) @ i & CorruptH(H1) @ c1 & CorruptH(H2) @ c2
+      & not (Ex #d. CorruptH(H3) @ d) & not (Ex #d. CorruptH(H4) @ d) & not (Ex #a. CorruptAK(S) @ a)
+     ==> not (Ex #j. K(k) @ j)"
+
+/* 위 보조정리가 공허하지 않음: 2 명이 훼손되고 복원도 받아들여지는 실행이 있다 */
+lemma t_minus_1_corrupt_with_accept_possible: exists-trace
+  "Ex S H1 H2 H3 H4 k ep n #i #j #c1 #c2. KeyOf(S, H1, H2, H3, H4, k) @ i & Accept(S, ep, n) @ j & CorruptH(H1) @ c1 & CorruptH(H2) @ c2
+      & not (Ex #d. CorruptH(H3) @ d) & not (Ex #d. CorruptH(H4) @ d) & not (Ex S2 #a. CorruptAK(S2) @ a)"
+
+end
